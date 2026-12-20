@@ -46,3 +46,31 @@ python3 toolchain/pi32v2/infer16.py build/pi32v2/first.tsv build/pi32v2/isa16.ts
   operand's bits with its encoding: unsigned, signed, scaled, 0 = 32 for shifts, one-hot masks for bit set /
   clear). Left to describe by hand: push / pop register ranges, `[sp+#]` (6 bits x 4, no 0), and `rN = #`
   (immediate split in two).
+
+## Coverage: do we have every instruction?
+
+Four independent checks, all scripted:
+
+1. **The whole first-halfword space** (`sweep.py`), with the default CPU and with every feature
+   (`PI32V2_MATTR=+fprev2,+cordic,+instrev2,+full-rep`).
+2. **Every second halfword** of every 4- and 6-byte instruction (`sweep_full.py`): one prefix of each group that
+   behaves alike is swept over all 65,536 tails; every other member is checked against it on random tails and
+   swept in full if it differs. A bit-walk alone is not enough: sub-opcodes in the second halfword need several
+   bits set at once (indexed and pre-increment addressing, FP conversions, special registers).
+3. **The space nothing decodes** (`probe_unknown.py`): 12,571 first halfwords x 256 random tails, 3.2 million
+   cases: none decodes. `0xc0..0xd3` and the gaps in `0xe*` / `0xf*` are unused.
+4. **What JieLi's compiler produces** (`check.py`): Tugboat's whole firmware, a C corpus (every integer width,
+   float, double, switch, varargs, structs, loops) and every pi32v2 builtin, at -O0 / -Os / -O2 / -O3, with and
+   without features. Every instruction must be in the catalog, or the script fails and lists what is missing.
+
+`catalog.py` merges the sweeps into `docs/pi32v2-isa.md`, the instruction set for people.
+
+## What JieLi's compiler knows (its own help and diagnostics)
+
+- CPUs: `generic` and `r1` .. `r5s` (29). Tugboat builds for `generic`.
+- Optional instructions: `fprev1` (float FPU), `fprev2` (float and double), `cordic`, `instrev1`, `instrev2`,
+  `full-rep` (longer `rep` blocks). Whether the AC79 in the FM-1 has the FPU is still to be tried on hardware.
+- 44 builtins (`__builtin_pi32v2_*`): 64-bit multiply and multiply-add, `clz`, `cls`, `popcount`, `rev8`,
+  `revs16`, bit insert and extract, `brevadd` (bit-reversed add, for FFTs), `rot64`, `zcmp`, cache and sync
+  (`flush`, `iflush`, `csync`, `pfetch`), `cli` / `sti`, `lockset` / `lockclr`, `trigger`, `swi`, `syscall0..6`.
+  `idle` cannot be compiled by their clang at all ("cannot compile this builtin function yet").

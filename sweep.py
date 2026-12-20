@@ -9,12 +9,15 @@ of JieLi's binaries, only what their tools print.
     python3 toolchain/pi32v2/sweep.py OUT.tsv [TAIL_HEX]
 
 OUT.tsv: first halfword (hex), length in bytes (0 = unknown), text.
+PI32V2_MATTR / PI32V2_MCPU: features and CPU for the disassembler.
 Needs Docker and the JieLi toolchain (JIELI_TOOLCHAIN, default ~/.jieli/toolchain).
 """
 import os, re, subprocess, sys, tempfile
 
 TC = os.environ.get("JIELI_TOOLCHAIN", os.path.expanduser("~/.jieli/toolchain"))
 CHUNK = 8192
+MATTR = os.environ.get("PI32V2_MATTR", "")         # e.g. +fprev2,+cordic,+instrev2,+full-rep
+MCPU = os.environ.get("PI32V2_MCPU", "")
 LINE = re.compile(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2} )+)\s*(.*)$")
 SYM = re.compile(r"^(t[0-9a-f]{8}):$")
 
@@ -39,9 +42,10 @@ def decode(cases):
             n = f"c{i // CHUNK}"
             open(os.path.join(d, n + ".s"), "w").write("\n".join(src) + "\n")
             names.append(n)
+        opts = (f"-mattr={MATTR} " if MATTR else "") + (f"-mcpu={MCPU}" if MCPU else "")
         script = " && ".join(
             f"/opt/jieli/common/bin/clang -target pi32v2 -c {n}.s -o {n}.o && "
-            f"/opt/jieli/common/bin/objdump -d -print-imm-hex {n}.o > {n}.txt" for n in names)
+            f"/opt/jieli/common/bin/objdump -d -print-imm-hex {opts} {n}.o > {n}.txt" for n in names)
         run(d, script)
         for n in names:
             cur = None
