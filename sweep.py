@@ -16,7 +16,7 @@ import os, re, subprocess, sys, tempfile
 TC = os.environ.get("JIELI_TOOLCHAIN", os.path.expanduser("~/.jieli/toolchain"))
 CHUNK = 8192
 LINE = re.compile(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2} )+)\s*(.*)$")
-SYM = re.compile(r"^(t[0-9a-f]{4}):$")
+SYM = re.compile(r"^(t[0-9a-f]{8}):$")
 
 
 def run(workdir, script):
@@ -26,17 +26,16 @@ def run(workdir, script):
         capture_output=True, text=True, check=True).stdout
 
 
-def sweep(words, tail):
-    """words: first halfwords; tail: the halfwords after each. -> {word: (len, text)}"""
-    out = {}
+def decode(cases):
+    """cases: halfword sequences, each decoded on its own. -> [(len, text)] (len 0: not decoded)"""
+    out = [(0, "?")] * len(cases)
     with tempfile.TemporaryDirectory() as d:
         names = []
-        for i in range(0, len(words), CHUNK):
-            part = words[i:i + CHUNK]
+        for i in range(0, len(cases), CHUNK):
             src = [".text"]
-            for w in part:
-                src.append(f"t{w:04x}:")
-                src.append(".short " + ", ".join(f"0x{h:04x}" for h in [w] + tail))
+            for j, hw in enumerate(cases[i:i + CHUNK], i):
+                src.append(f"t{j:08x}:")
+                src.append(".short " + ", ".join(f"0x{h:04x}" for h in hw))
             n = f"c{i // CHUNK}"
             open(os.path.join(d, n + ".s"), "w").write("\n".join(src) + "\n")
             names.append(n)
@@ -54,13 +53,15 @@ def sweep(words, tail):
                     continue
                 m = LINE.match(line)
                 if m and cur is not None:
-                    nbytes = len(m[2].split())
-                    text = m[3].strip()
-                    if "<unknown" in text:
-                        nbytes, text = 0, "?"
-                    out[cur] = (nbytes, text)
+                    text = re.sub(r"\s*<t[0-9a-f]+[^>]*>", "", m[3]).strip()   # branch targets name our labels
+                    out[cur] = (0, "?") if "<unknown" in text else (len(m[2].split()), text)
                     cur = None                      # only the first instruction after each label
     return out
+
+
+def sweep(words, tail):
+    res = decode([[w] + tail for w in words])
+    return dict(zip(words, res))
 
 
 def main():
