@@ -12,6 +12,7 @@
 #define LLVM_LIB_TARGET_PI32V2_MCTARGETDESC_PI32V2ASMTABLE_H
 
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include <cstdint>
@@ -48,6 +49,14 @@ struct PValue {
 bool parseLine(StringRef Line, MCContext &Ctx, std::string &Key,
                SmallVectorImpl<PValue> &Vals, std::string &Err, int ForceSym = -1,
                int *NumWords = nullptr, MCSymbol **Dot = nullptr);
+
+// The instruction for one line: as the assembler reads it, the shortest that holds
+// the values ("a op= b" is also tried as "a = a op b"). FIX, if given, may change
+// the values before they are fitted (the code generator puts its expressions in
+// for placeholder symbols). False: Err says why.
+bool matchLine(StringRef Line, MCContext &Ctx, MCInst &Inst, std::string &Err,
+               MCSymbol **Dot = nullptr,
+               function_ref<void(SmallVectorImpl<PValue> &)> Fix = nullptr);
 
 // The instructions whose shape is KEY, in the assembler's order (length, then encoding).
 ArrayRef<PIEntry> entriesFor(StringRef Key);

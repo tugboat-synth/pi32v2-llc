@@ -27,7 +27,6 @@
 #include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/Compiler.h"
-#include "llvm/Support/Regex.h"
 
 using namespace llvm;
 using namespace llvm::PI32V2;
@@ -94,59 +93,13 @@ public:
 
   // Find the instruction for one line's text.
   bool match(StringRef Line, SMLoc Loc, MCInst &Inst) {
-    std::string Key, Err;
-    SmallVector<PValue, 8> Vals;
-    int Words = 0;
+    std::string Err;
     MCSymbol *Dot = nullptr;
-    if (!parseLine(Line, getContext(), Key, Vals, Err, -1, &Words, &Dot))
-      return Error(Loc, "pi32v2: " + Err);
+    bool Ok = matchLine(Line, getContext(), Inst, Err, &Dot);
     if (Dot)
       PendingDot = Dot;
-    // No such shape: maybe a symbol is named like a word of the syntax.
-    for (int W = Words - 1; W >= 0 && entriesFor(Key).empty(); --W) {
-      std::string K2, E2;
-      SmallVector<PValue, 8> V2;
-      if (parseLine(Line, getContext(), K2, V2, E2, W) && !entriesFor(K2).empty()) {
-        Key = K2;
-        Vals = V2;
-      }
-    }
-    // "a op= b" -> "a = a op b" first.
-    struct Try { std::string Key; SmallVector<PValue, 8> Vals; };
-    SmallVector<Try, 2> Tries;
-    static const Regex Compound(
-        "^([^=]*[^=<>!+*&|^-])(\\+|-|\\*|&|\\||\\^|<<|>>|>>>)=([^=].*)$");
-    SmallVector<StringRef, 4> M;
-    if (Compound.match(Line, &M) && !StringRef(M[3]).ltrim().starts_with("[")) {
-      std::string Alt = (M[1].rtrim() + " = " + M[1].trim() + " " + M[2] + " " + M[3].ltrim()).str();
-      std::string K2, E2;
-      SmallVector<PValue, 8> V2;
-      if (parseLine(Alt, getContext(), K2, V2, E2))
-        Tries.push_back({K2, V2});
-    }
-    Tries.push_back({Key, Vals});
-    // The shortest that holds the values; among equal lengths, the earlier try.
-    const PIEntry *Best = nullptr;
-    MCInst BestInst;
-    for (unsigned R = 0; R != Tries.size(); ++R)
-      for (const PIEntry &E : entriesFor(Tries[R].Key)) {
-        if (Best && entryLen(E) >= entryLen(*Best))
-          break;
-        MCInst I;
-        if (!buildInst(E, Tries[R].Vals, I))
-          continue;
-        if (!Best || entryLen(E) < entryLen(*Best)) {
-          Best = &E;
-          BestInst = I;
-        }
-        break;
-      }
-    if (!Best) {
-      if (entriesFor(Key).empty())
-        return Error(Loc, "pi32v2: no instruction reads like this");
-      return Error(Loc, "pi32v2: a value does not fit this instruction");
-    }
-    Inst = BestInst;
+    if (!Ok)
+      return Error(Loc, "pi32v2: " + Err);
     Inst.setLoc(Loc);
     return false;
   }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Teach an LLVM checkout the pi32v2 architecture (Triple::pi32v2), next to every
-place Xtensa appears in the triple code. Idempotent.
+place Xtensa appears in the triple code, its data layout and runtime library. Idempotent.
 
     python3 toolchain/pi32v2/llvm/patch_triple.py ~/src/llvm-project
 """
@@ -26,4 +26,21 @@ if "pi32v2" not in s:
     s = re.sub(r"^(\s*)case (llvm::)?Triple::xtensa:\n",
                lambda m: f"{m[0]}{m[1]}case {m[2] or ''}Triple::pi32v2:\n", s, flags=re.M)
     open(c, "w").write(s)
+# The data layout, as JieLi's clang writes it in its IR: long long and double aligned to 4.
+d = root + "/lib/TargetParser/TargetDataLayout.cpp"
+s = open(d).read()
+if "pi32v2" not in s:
+    s = s.replace("  case Triple::xtensa:\n    return",
+                  '  case Triple::pi32v2:\n    return "e-m:e-p:32:32-i1:32-i64:32:32-f64:32:32-n8:16:32-a:0:32";\n'
+                  "  case Triple::xtensa:\n    return", 1)
+    assert "pi32v2" in s, "TargetDataLayout.cpp: no xtensa case to put pi32v2 next to"
+    open(d, "w").write(s)
+# The runtime library: the default set (libgcc / compiler-rt names, __sync_*), as for Xtensa.
+r = root + "/include/llvm/IR/RuntimeLibcalls.td"
+s = open(r).read()
+if "pi32v2" not in s:
+    s = s.replace("TT.getArch() == Triple::xtensa ||",
+                  "TT.getArch() == Triple::xtensa ||\n  TT.getArch() == Triple::pi32v2 ||", 1)
+    assert "pi32v2" in s, "RuntimeLibcalls.td: no xtensa in the default set to put pi32v2 next to"
+    open(r, "w").write(s)
 print("patch_triple: Triple knows pi32v2")

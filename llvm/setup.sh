@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build LLVM with the pi32v2 target (MC layer: llvm-mc, llvm-objdump).
+# Build LLVM with the pi32v2 target (llvm-mc, llvm-objdump, llc).
 #   toolchain/pi32v2/llvm/setup.sh [LLVM_SRC] [BUILD_DIR]
 # LLVM_SRC: a checkout of llvm-project (tested: llvmorg-23.1.8), default ~/src/llvm-project.
 set -eu
@@ -14,5 +14,5 @@ if [ ! -f "$OUT/build.ninja" ]; then
     -DLLVM_TARGETS_TO_BUILD="" -DLLVM_EXPERIMENTAL_TARGETS_TO_BUILD=PI32V2 \
     -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF
 fi
-ninja -C "$OUT" llvm-mc llvm-objdump
-echo "setup: $OUT/bin/llvm-mc, $OUT/bin/llvm-objdump"
+ninja -C "$OUT" llvm-mc llvm-objdump llc
+echo "setup: $OUT/bin/llvm-mc, $OUT/bin/llvm-objdump, $OUT/bin/llc"

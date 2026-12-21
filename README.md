@@ -96,7 +96,7 @@ python3 toolchain/pi32v2/model.py toolchain/pi32v2/isa.tsv --check build/pi32v2 
 
 ```
 git clone --depth 1 --branch llvmorg-23.1.8 https://github.com/llvm/llvm-project ~/src/llvm-project
-toolchain/pi32v2/llvm/setup.sh            # ~10 min the first time; builds llvm-mc and llvm-objdump
+toolchain/pi32v2/llvm/setup.sh            # ~10 min the first time (more for llc); builds llvm-mc, llvm-objdump, llc
 python3 toolchain/pi32v2/llvm/check_llvm.py --all --random 1000000
 ```
 
@@ -107,7 +107,7 @@ python3 toolchain/pi32v2/llvm/check_llvm.py --all --random 1000000
   `PI32V2GenLength.inc`: the length of every first halfword). Encodings that overlap go into decoder
   layers tried in order, so the most specific family wins, as in JieLi's disassembler.
 - Hand-written: registers (`r0`..`r15`, pairs `r1_r0`..), the printer (lists, modes, lanes), the
-  disassembler driver, the assembler, registration. No code generator yet.
+  disassembler driver, the assembler, registration, and the code generator (below).
 - `check_llvm.py` puts words in a small ELF file under one label each, decodes it with our
   `llvm-objdump --triple=pi32v2` and compares with `model.py`. `--encode` checks the encoder: every
   instruction decoded, encoded again, and decoded to the same text.
@@ -147,6 +147,30 @@ Results:
   44,312 encode the same.
 - The firmware (`check_fw.py`): all 5 objects the same as JieLi's (642 sections, 10,219 relocations), and the
   linked `text`, `data`, `ram_text` and `c1_text` (560,428 bytes) the same byte for byte.
+
+## Code generator (`llc -mtriple=pi32v2`)
+
+The calling convention and frames are JieLi's, worked out from small C files: `docs/pi32v2-abi.md`
+(`abi_probe.py` compiles `cc/*.c` with their clang to assembly, IR and bitcode).
+
+- Its instructions (`PI32V2CodeGen.td`) are templates of pi32v2 assembly (`$rd = $a + $b`). When one is
+  emitted, its text goes through the assembler's matcher (`matchLine` in `PI32V2AsmTable`), so it gets
+  the instruction JieLi's assembler would pick for that text. Instruction selection asks the same
+  matcher whether an immediate fits.
+- C comes in through JieLi's own front end: `clang -c -emit-llvm` writes LLVM 4 bitcode, which LLVM 23
+  still reads. So `llc` compiles any C JieLi's clang does, before we have a clang of our own.
+- Done: integer arithmetic, loads and stores, branches, selects, calls and tail calls, frames (big ones
+  and `alloca` too), varargs, structs by value and as results, soft float and 64-bit values through the
+  libgcc names, atomics as `__sync_*` calls.
+- Not yet: 64-bit values in register pairs, `if` blocks instead of branches, post-increment addressing,
+  hardware loops (`rep`), paired instructions, jump tables, the FPU and DSP instructions.
+
+```
+python3 toolchain/pi32v2/llvm/cmp_cc.py      # each function's size, ours against JieLi's
+```
+
+On the probes: 92 functions, ours 12.7% larger than JieLi's, 28 the same byte for byte. Nothing has run
+on hardware yet; the next check is running the code (an instruction-set simulator, then the FM-1).
 
 ## What JieLi's compiler knows (its own help and diagnostics)
 

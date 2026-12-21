@@ -30,6 +30,9 @@ public:
   void printModeSp(const MCInst *MI, unsigned OpNo, raw_ostream &O);
   void printLane(const MCInst *MI, unsigned OpNo, raw_ostream &O);
   void printByte(const MCInst *MI, unsigned OpNo, raw_ostream &O);
+  // Code generator templates (PI32V2CodeGen.td).
+  void printMem(const MCInst *MI, unsigned OpNo, raw_ostream &O, const char *Mod = nullptr);
+  void printCond(const MCInst *MI, unsigned OpNo, raw_ostream &O, const char *Mod = nullptr);
 };
 
 } // namespace llvm

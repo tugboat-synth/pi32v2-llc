@@ -8,6 +8,7 @@
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCInst.h"
+#include "llvm/Support/Regex.h"
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -565,4 +566,63 @@ int llvm::PI32V2::symbolFixup(const PIEntry &E, ArrayRef<PValue> Vals) {
 bool llvm::PI32V2::fixupHasReloc(unsigned K) {
   const PIFixup &F = PIFixups[K];
   return (F.PCRel && F.Len == 4 && F.NBits == 22) || (!F.PCRel && F.Len == 6 && F.NBits == 32);
+}
+
+bool llvm::PI32V2::matchLine(StringRef Line, MCContext &Ctx, MCInst &Inst, std::string &Err,
+                             MCSymbol **Dot,
+                             function_ref<void(SmallVectorImpl<PValue> &)> Fix) {
+  std::string Key;
+  SmallVector<PValue, 8> Vals;
+  int Words = 0;
+  if (!parseLine(Line, Ctx, Key, Vals, Err, -1, &Words, Dot))
+    return false;
+  // No such shape: maybe a symbol is named like a word of the syntax.
+  for (int W = Words - 1; W >= 0 && entriesFor(Key).empty(); --W) {
+    std::string K2, E2;
+    SmallVector<PValue, 8> V2;
+    if (parseLine(Line, Ctx, K2, V2, E2, W) && !entriesFor(K2).empty()) {
+      Key = K2;
+      Vals = V2;
+    }
+  }
+  // "a op= b" -> "a = a op b" first.
+  struct Try { std::string Key; SmallVector<PValue, 8> Vals; };
+  SmallVector<Try, 2> Tries;
+  static const Regex Compound(
+      "^([^=]*[^=<>!+*&|^-])(\\+|-|\\*|&|\\||\\^|<<|>>|>>>)=([^=].*)$");
+  SmallVector<StringRef, 4> M;
+  if (Compound.match(Line, &M) && !StringRef(M[3]).ltrim().starts_with("[")) {
+    std::string Alt = (M[1].rtrim() + " = " + M[1].trim() + " " + M[2] + " " + M[3].ltrim()).str();
+    std::string K2, E2;
+    SmallVector<PValue, 8> V2;
+    if (parseLine(Alt, Ctx, K2, V2, E2))
+      Tries.push_back({K2, V2});
+  }
+  Tries.push_back({Key, Vals});
+  if (Fix)
+    for (Try &T : Tries)
+      Fix(T.Vals);
+  // The shortest that holds the values; among equal lengths, the earlier try.
+  const PIEntry *Best = nullptr;
+  MCInst BestInst;
+  for (unsigned R = 0; R != Tries.size(); ++R)
+    for (const PIEntry &E : entriesFor(Tries[R].Key)) {
+      if (Best && entryLen(E) >= entryLen(*Best))
+        break;
+      MCInst I;
+      if (!buildInst(E, Tries[R].Vals, I))
+        continue;
+      if (!Best || entryLen(E) < entryLen(*Best)) {
+        Best = &E;
+        BestInst = I;
+      }
+      break;
+    }
+  if (!Best) {
+    Err = entriesFor(Key).empty() ? "no instruction reads like this"
+                                  : "a value does not fit this instruction";
+    return false;
+  }
+  Inst = BestInst;
+  return true;
 }

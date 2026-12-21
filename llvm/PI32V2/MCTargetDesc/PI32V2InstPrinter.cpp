@@ -6,6 +6,7 @@
 
 #include "MCTargetDesc/PI32V2InstPrinter.h"
 #include "MCTargetDesc/PI32V2MCTargetDesc.h"
+#include "llvm/MC/MCAsmInfo.h"
 #include "llvm/MC/MCInst.h"
 #include "llvm/Support/Format.h"
 #include "llvm/Support/raw_ostream.h"
@@ -32,6 +33,8 @@ void PI32V2InstPrinter::printOperand(const MCInst *MI, unsigned OpNo,
     O << getRegisterName(Op.getReg());
   else if (Op.isImm())
     printHex(MI, OpNo, O);
+  else if (Op.isExpr())
+    MAI.printExpr(O, *Op.getExpr());
 }
 
 static void hex(raw_ostream &O, int64_t V, bool Upper) {
@@ -45,16 +48,28 @@ static void hex(raw_ostream &O, int64_t V, bool Upper) {
 
 void PI32V2InstPrinter::printHex(const MCInst *MI, unsigned OpNo,
                                  raw_ostream &O) {
+  if (MI->getOperand(OpNo).isExpr()) {      // a symbol (branch target, address)
+    MAI.printExpr(O, *MI->getOperand(OpNo).getExpr());
+    return;
+  }
   hex(O, MI->getOperand(OpNo).getImm(), false);
 }
 
 void PI32V2InstPrinter::printHexU(const MCInst *MI, unsigned OpNo,
                                   raw_ostream &O) {
+  if (MI->getOperand(OpNo).isExpr()) {      // a symbol (branch target, address)
+    MAI.printExpr(O, *MI->getOperand(OpNo).getExpr());
+    return;
+  }
   hex(O, MI->getOperand(OpNo).getImm(), true);
 }
 
 void PI32V2InstPrinter::printDec(const MCInst *MI, unsigned OpNo,
                                  raw_ostream &O) {
+  if (MI->getOperand(OpNo).isExpr()) {      // a symbol (branch target, address)
+    MAI.printExpr(O, *MI->getOperand(OpNo).getExpr());
+    return;
+  }
   O << MI->getOperand(OpNo).getImm();
 }
 
@@ -134,4 +149,33 @@ void PI32V2InstPrinter::printByte(const MCInst *MI, unsigned OpNo,
                                   raw_ostream &O) {
   O << getRegisterName(MI->getOperand(OpNo).getReg()) << ".b"
     << MI->getOperand(OpNo + 1).getImm();
+}
+
+// base+offset, as JieLi's compiler writes it: "r4+0", "r2+-1", "sp+12", "sp".
+// With "lea": "sp + 12", for "rN = sp + 12".
+void PI32V2InstPrinter::printMem(const MCInst *MI, unsigned OpNo, raw_ostream &O,
+                                 const char *Mod) {
+  const MCOperand &B = MI->getOperand(OpNo), &D = MI->getOperand(OpNo + 1);
+  bool Lea = Mod && StringRef(Mod) == "lea";
+  O << getRegisterName(B.getReg());
+  if (!D.isImm()) {
+    O << (Lea ? " + " : "+");
+    MAI.printExpr(O, *D.getExpr());
+    return;
+  }
+  if (Lea)
+    O << " + " << D.getImm();
+  else if (D.getImm() || B.getReg() != PI32V2::SP)
+    O << '+' << D.getImm();
+}
+
+// PI32V2CC: "if" or "ifs" (signed), and the operator.
+void PI32V2InstPrinter::printCond(const MCInst *MI, unsigned OpNo, raw_ostream &O,
+                                  const char *Mod) {
+  static const char *const Ops[] = {"==", "!=", "<", "<=", ">", ">=", "<", "<=", ">", ">="};
+  unsigned CC = MI->getOperand(OpNo).getImm();
+  if (Mod && StringRef(Mod) == "if")
+    O << (PI32V2CC::isSigned(CC) ? "ifs" : "if");
+  else
+    O << Ops[CC];
 }

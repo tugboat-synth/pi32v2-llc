@@ -35,6 +35,10 @@ def R13 : PIReg<13, "r13">;
 def R14 : PIReg<14, "r14">;
 def R15 : PIReg<15, "r15">;
 
+// Special registers the code generator names: the stack pointer and the return address.
+def SP : PIReg<0, "sp">;
+def RETS : PIReg<0, "rets">;
+
 def R1_R0 : PIPair<0, "r1_r0", R0, R1>;
 def R3_R2 : PIPair<2, "r3_r2", R2, R3>;
 def R5_R4 : PIPair<4, "r5_r4", R4, R5>;
@@ -46,3 +50,10 @@ def R15_R14 : PIPair<14, "r15_r14", R14, R15>;
 
 def GPR : RegisterClass<"PI32V2", [i32], 32, (sequence "R%u", 0, 15)>;
 def PR : RegisterClass<"PI32V2", [i64], 64, (add R1_R0, R3_R2, R5_R4, R7_R6, R9_R8, R11_R10, R13_R12, R15_R14)>;
+
+// r0-r7: some 2-byte instructions (byte and halfword extension) have 3-bit register fields only.
+def GPRL : RegisterClass<"PI32V2", [i32], 32, (sequence "R%u", 0, 7)>;
+
+// A memory base: a register or sp.
+def GPRSP : RegisterClass<"PI32V2", [i32], 32, (add GPR, SP)>;
+def SPECIAL : RegisterClass<"PI32V2", [i32], 32, (add RETS)> { let isAllocatable = 0; }

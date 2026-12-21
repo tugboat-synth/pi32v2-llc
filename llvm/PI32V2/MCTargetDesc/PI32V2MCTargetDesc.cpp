@@ -32,6 +32,7 @@ public:
     CommentString = ";";           // as JieLi's compiler writes them; '#' marks a paired slot
     SeparatorString = "\n";        // ';' starts a comment, so one statement per line
     SupportsDebugInformation = true;
+    ExceptionsType = ExceptionHandling::DwarfCFI;   // what Triple says for pi32v2
   }
 };
 } // namespace

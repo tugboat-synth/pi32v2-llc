@@ -19,6 +19,12 @@ MCAsmBackend *createPI32V2AsmBackend(const Target &T, const MCSubtargetInfo &STI
                                      const MCRegisterInfo &MRI,
                                      const MCTargetOptions &Options);
 std::unique_ptr<MCObjectTargetWriter> createPI32V2ELFObjectWriter();
+
+// Conditions of compare-and-branch: signed ones are "ifs", unsigned and equality "if".
+namespace PI32V2CC {
+enum Cond { EQ, NE, LT, LE, GT, GE, LTU, LEU, GTU, GEU };
+inline bool isSigned(unsigned C) { return C >= LT && C <= GE; }
+} // namespace PI32V2CC
 } // namespace llvm
 
 #define GET_REGINFO_ENUM

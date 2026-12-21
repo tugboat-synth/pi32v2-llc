@@ -20,6 +20,8 @@ def FeatureFullRep  : SubtargetFeature<"full-rep", "HasFullRep", "true", "Longer
 include "PI32V2RegisterInfo.td"
 include "PI32V2InstrFormats.td"
 include "PI32V2InstrInfo.td"
+include "PI32V2CodeGen.td"
+include "PI32V2CallingConv.td"
 
 def PI32V2InstrInfo : InstrInfo;
 
