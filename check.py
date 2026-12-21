@@ -12,7 +12,7 @@ family against build/pi32v2/catalog.tsv:
 3. (Names only) the builtin list: BUILTINS below, as clang's own diagnostics
    accept them.
 
-    python3 toolchain/pi32v2/check.py build/pi32v2/catalog.tsv
+    python3 check.py build/pi32v2/catalog.tsv
 
 Exit status 1 if anything is missing; the missing families are listed.
 """

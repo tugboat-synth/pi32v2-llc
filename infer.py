@@ -13,7 +13,7 @@ weights) or one field run through a small transform (sign, 0 = 32 or 64, one-hot
            each family's base tail, and every third-halfword bit (6-byte), decoded
            with JieLi's disassembler. Cached in FULL/../stage_b.tsv.
 
-    python3 toolchain/pi32v2/infer.py build/pi32v2/first_all.tsv build/pi32v2/long_all.tsv build/pi32v2/full build/pi32v2/isa.json
+    python3 infer.py build/pi32v2/first_all.tsv build/pi32v2/long_all.tsv build/pi32v2/full build/pi32v2/isa.json
 
 A prefix counts as long if it decodes as 4 or 6 bytes with any tail of the long
 sweep (some decode only when the tail is not zero).

@@ -6,7 +6,7 @@ is tried again with N random second and third halfwords (seeded, repeatable).
 Anything that decodes is reported: such a word starts an instruction that needs
 particular bits after it.
 
-    python3 toolchain/pi32v2/probe_unknown.py build/pi32v2/first.tsv build/pi32v2/long.tsv build/pi32v2/unknown.tsv [N]
+    python3 probe_unknown.py build/pi32v2/first.tsv build/pi32v2/long.tsv build/pi32v2/unknown.tsv [N]
 """
 import os, random, sys
 sys.path.insert(0, os.path.dirname(__file__))

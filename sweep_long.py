@@ -5,7 +5,7 @@ For every first halfword that starts a 4- or 6-byte instruction in FIRST.tsv,
 and every one not decoded there, the second halfword (and for 6-byte ones the
 third) is set to 0, to each single bit and to 0xffff, and decoded again.
 
-    python3 toolchain/pi32v2/sweep_long.py build/pi32v2/first.tsv build/pi32v2/long.tsv
+    python3 sweep_long.py build/pi32v2/first.tsv build/pi32v2/long.tsv
 
 LONG.tsv: first, second, third (hex), length, text.
 """

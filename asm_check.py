@@ -5,7 +5,7 @@ Texts come from model.py decoding words (every 2-byte instruction, and random
 long words). JieLi's assembler assembles each text; our encoder (model.py) gives
 its encodings, shortest first. The first must equal JieLi's bytes.
 
-    python3 toolchain/pi32v2/asm_check.py [N_RANDOM]
+    python3 asm_check.py [N_RANDOM]
 """
 import os, random, sys
 from collections import Counter

@@ -4,10 +4,10 @@
 For each shape with more than one family of a length, texts that two or more of them
 can encode are made from random words; JieLi's assembler assembles them; the family
 of its bytes wins over the others that could have encoded the text. Writes
-toolchain/pi32v2/prefer.tsv: shape key, length, families (match, hex) best first.
+prefer.tsv: shape key, length, families (match, hex) best first.
 model.py and gen_td.py order families by it.
 
-    PI32V2_MATTR=+fprev2,+cordic,+instrev2 python3 toolchain/pi32v2/prefer.py
+    PI32V2_MATTR=+fprev2,+cordic,+instrev2 python3 prefer.py
 """
 import os, random, sys
 from collections import defaultdict

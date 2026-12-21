@@ -6,7 +6,7 @@ A relocation's target counts as the place it points to (the section and offset
 of its symbol, plus the addend), so a section symbol + offset and a local label
 are the same target.
 
-    python3 toolchain/pi32v2/llvm/cmp_obj.py OURS.o THEIRS.o
+    python3 llvm/cmp_obj.py OURS.o THEIRS.o
 """
 import struct, sys
 from collections import defaultdict

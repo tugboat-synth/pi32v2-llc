@@ -1,3 +1,13 @@
+# pi32v2-llc
+
+An LLVM back end (`llc`, `llvm-mc`, `llvm-objdump`) for JieLi's pi32v2 CPU (AC791N, M-VAVE FM-1), with the
+ISA tables and checks it is built from. Split out of [Tugboat](https://github.com/MysteriousWolf/tugboat-fm1).
+
+Tugboat builds with [jvitkauskas/pi32v2-llvm](https://github.com/jvitkauskas/pi32v2-llvm), which is further along
+(hardware-tested, Rust). This one is an independent cross-check of the instruction tables, the assembler and the ABI.
+The firmware checks (`llvm/check_fw.py`, `abi_probe.py`) run from a Tugboat checkout: they use its sources and
+`build/gen`. Docs: `docs/pi32v2-abi.md`, `docs/pi32v2-isa.md`, `docs/pi32v2-encodings.md`.
+
 # pi32v2 for modern LLVM
 
 Goal: a pi32v2 backend for current LLVM, so Tugboat can use current Rust (and C) with LTO and size tuning,
@@ -22,7 +32,7 @@ Every stage is checked against JieLi's: same C, both compilers, the host tests' 
 ## First sweep (16-bit first halfwords)
 
 ```
-python3 toolchain/pi32v2/sweep.py build/pi32v2/first.tsv     # about 6 s, needs Docker
+python3 sweep.py build/pi32v2/first.tsv     # about 6 s, needs Docker
 ```
 
 47,738 words are 2-byte instructions, 5,064 start a 4-byte one, 99 a 6-byte one, 12,635 are not decoded (with a
@@ -32,7 +42,7 @@ the `0x1…` ALU forms with a trailing `#`: probably a paired (dual-issue) slot,
 ## Longer instructions and fields
 
 ```
-python3 toolchain/pi32v2/sweep_long.py build/pi32v2/first.tsv build/pi32v2/long.tsv   # about 12 s
+python3 sweep_long.py build/pi32v2/first.tsv build/pi32v2/long.tsv   # about 12 s
 ```
 
 - `sweep_long.py`: every 4- and 6-byte prefix (and every undecoded word) with its next halfword set to 0, each
@@ -65,10 +75,10 @@ Four independent checks, all scripted:
 
 ```
 export PI32V2_MATTR=+fprev2,+cordic,+instrev2,+full-rep      # the full sweeps use every feature
-python3 toolchain/pi32v2/infer.py build/pi32v2/first_all.tsv build/pi32v2/long_all.tsv build/pi32v2/full build/pi32v2/isa.json
-python3 toolchain/pi32v2/sweep_more.py build/pi32v2/uncovered.txt build/pi32v2/full     # if infer.py left prefixes out; then infer.py again
-python3 toolchain/pi32v2/encodings.py build/pi32v2/isa.json toolchain/pi32v2/isa.tsv docs/pi32v2-encodings.md
-python3 toolchain/pi32v2/model.py toolchain/pi32v2/isa.tsv --check build/pi32v2 --random 200000
+python3 infer.py build/pi32v2/first_all.tsv build/pi32v2/long_all.tsv build/pi32v2/full build/pi32v2/isa.json
+python3 sweep_more.py build/pi32v2/uncovered.txt build/pi32v2/full     # if infer.py left prefixes out; then infer.py again
+python3 encodings.py build/pi32v2/isa.json isa.tsv docs/pi32v2-encodings.md
+python3 model.py isa.tsv --check build/pi32v2 --random 200000
 ```
 
 - `infer.py` groups words into families (same text shape, connected by single-bit flips) and fits every
@@ -96,8 +106,8 @@ python3 toolchain/pi32v2/model.py toolchain/pi32v2/isa.tsv --check build/pi32v2 
 
 ```
 git clone --depth 1 --branch llvmorg-23.1.8 https://github.com/llvm/llvm-project ~/src/llvm-project
-toolchain/pi32v2/llvm/setup.sh            # ~10 min the first time (more for llc); builds llvm-mc, llvm-objdump, llc
-python3 toolchain/pi32v2/llvm/check_llvm.py --all --random 1000000
+llvm/setup.sh            # ~10 min the first time (more for llc); builds llvm-mc, llvm-objdump, llc
+python3 llvm/check_llvm.py --all --random 1000000
 ```
 
 - `setup.sh` generates the instruction definitions, adds `pi32v2` to LLVM's triple list
@@ -172,7 +182,7 @@ The calling convention and frames are JieLi's, worked out from small C files: `d
   hardware loops (`rep`), paired instructions, jump tables, the FPU and DSP instructions.
 
 ```
-python3 toolchain/pi32v2/llvm/cmp_cc.py      # each function's size, ours against JieLi's
+python3 llvm/cmp_cc.py      # each function's size, ours against JieLi's
 ```
 
 On the probes: 92 functions, ours 12.7% larger than JieLi's, 28 the same byte for byte.

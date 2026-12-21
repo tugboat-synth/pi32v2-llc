@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """pi32v2: decode words from the inferred table (ISA.json) alone, and check it.
 
-    python3 toolchain/pi32v2/model.py toolchain/pi32v2/isa.tsv --check build/pi32v2
-    python3 toolchain/pi32v2/model.py toolchain/pi32v2/isa.tsv --random 200000
-    python3 toolchain/pi32v2/model.py toolchain/pi32v2/isa.tsv 0004e040     (one word, hex)
+    python3 model.py isa.tsv --check build/pi32v2
+    python3 model.py isa.tsv --random 200000
+    python3 model.py isa.tsv 0004e040     (one word, hex)
 
 --check compares the model with every word the sweeps decoded or refused:
 all first halfwords (2-byte), every swept prefix with all 65,536 second

@@ -7,7 +7,7 @@ variants of one another (a register number in the prefix) share it. One prefix
 per signature is swept in full (as sweep_full.py does) and the others become its
 members in FULL/members.tsv. Run infer.py again afterwards.
 
-    python3 toolchain/pi32v2/sweep_more.py build/pi32v2/uncovered.txt build/pi32v2/full
+    python3 sweep_more.py build/pi32v2/uncovered.txt build/pi32v2/full
 """
 import os, random, sys
 from collections import defaultdict

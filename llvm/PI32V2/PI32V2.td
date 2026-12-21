@@ -1,7 +1,7 @@
 //===-- PI32V2.td - JieLi pi32v2 target -----------------------------------===//
 //
 // A clean-room description of JieLi's pi32v2 instruction set, written from what
-// JieLi's own tools print (see toolchain/pi32v2/README.md in Tugboat).
+// JieLi's own tools print (see README.md in Tugboat).
 //
 //===----------------------------------------------------------------------===//
 

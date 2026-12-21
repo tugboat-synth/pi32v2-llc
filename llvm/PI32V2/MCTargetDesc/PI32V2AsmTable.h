@@ -3,7 +3,7 @@
 // The assembler's view of the instruction table (generated from isa.tsv): a
 // line of pi32v2 assembly is cut into a shape (the text with every register,
 // number and list replaced by a placeholder, spaces dropped) and values, in
-// the order the disassembler prints them (toolchain/pi32v2/infer.py parse()).
+// the order the disassembler prints them (infer.py parse()).
 // Each instruction with that shape says how its operands come from the values.
 //
 //===----------------------------------------------------------------------===//

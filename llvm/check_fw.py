@@ -7,7 +7,7 @@ JieLi's linker links each set with firmware/app.ld; the loaded sections (as
 build.py takes them: text, data, ram_text, c1_text) must be the same bytes.
 Run after ./build.sh (it needs build/gen).
 
-    python3 toolchain/pi32v2/llvm/check_fw.py
+    python3 llvm/check_fw.py
 """
 import os, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))

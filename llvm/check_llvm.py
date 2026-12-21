@@ -6,8 +6,8 @@ afresh at each, as in sweep.py); our llvm-objdump decodes it; the text is
 compared with model.py (which agrees with JieLi's disassembler on every swept
 word). No Docker needed.
 
-    python3 toolchain/pi32v2/llvm/check_llvm.py [--objdump PATH] [--random N] [--all]
-    python3 toolchain/pi32v2/llvm/check_llvm.py --encode [N]
+    python3 llvm/check_llvm.py [--objdump PATH] [--random N] [--all]
+    python3 llvm/check_llvm.py --encode [N]
 
 Always: every first halfword (zero tail). --all: also every second halfword of
 every 4- and 6-byte first halfword (5,243 x 65,536 = 343 million words, ~15 min).

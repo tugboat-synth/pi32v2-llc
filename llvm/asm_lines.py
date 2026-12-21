@@ -6,7 +6,7 @@ the bytes under each label are compared. Lines with branches to labels, and
 the first of a pair ("...  #", issued with the next line), need their context: they
 are left out (whole files: cmp_obj.py).
 
-    python3 toolchain/pi32v2/llvm/asm_lines.py FILE
+    python3 llvm/asm_lines.py FILE
 """
 import os, subprocess, sys, tempfile
 from collections import Counter

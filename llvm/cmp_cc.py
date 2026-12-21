@@ -6,7 +6,7 @@ same optimized IR its own code generator gets); our llc turns the bitcode into a
 object. Prints each function's size in bytes from both, and the totals. "same"
 means the same bytes.
 
-    python3 toolchain/pi32v2/llvm/cmp_cc.py [file.c ...]     # default: toolchain/pi32v2/cc/*.c
+    python3 llvm/cmp_cc.py [file.c ...]     # default: cc/*.c
 """
 import glob, os, struct, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -35,7 +35,7 @@ def functions(path):
 
 
 def main():
-    files = sys.argv[1:] or sorted(glob.glob(os.path.join(SRC, "toolchain/pi32v2/cc/*.c")))
+    files = sys.argv[1:] or sorted(glob.glob(os.path.join(SRC, "cc/*.c")))
     os.makedirs(os.path.join(SRC, OUT), exist_ok=True)
     cc = "/opt/jieli/pi32v2/bin/clang -target pi32v2 -Os -ffunction-sections -fno-builtin"
     steps, names = [], []

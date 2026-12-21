@@ -6,7 +6,7 @@ decoding starts afresh at each), followed by a fixed tail; JieLi's objdump
 decodes it and we keep the length and the text. Black-box: nothing is read out
 of JieLi's binaries, only what their tools print.
 
-    python3 toolchain/pi32v2/sweep.py OUT.tsv [TAIL_HEX]
+    python3 sweep.py OUT.tsv [TAIL_HEX]
 
 OUT.tsv: first halfword (hex), length in bytes (0 = unknown), text.
 PI32V2_MATTR / PI32V2_MCPU: features and CPU for the disassembler.

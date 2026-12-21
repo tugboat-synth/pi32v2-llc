@@ -8,7 +8,7 @@ checked on 64 random tails against its representative (same shape expected),
 and swept in full itself if it differs. Results are appended per prefix, so an
 interrupted run resumes where it stopped.
 
-    python3 toolchain/pi32v2/sweep_full.py build/pi32v2/first_all.tsv build/pi32v2/long_all.tsv build/pi32v2/full
+    python3 sweep_full.py build/pi32v2/first_all.tsv build/pi32v2/long_all.tsv build/pi32v2/full
 
 FULL/xxxx.tsv per swept prefix: second halfword, length, text (decoded ones only).
 FULL/members.tsv: prefix, representative, agreeing samples / 64.

@@ -6,7 +6,7 @@ build/pi32v2/cc/. LLVM still reads LLVM 4 bitcode, so the .bc files feed our own
 The IR shows what the front end decides (sret, byval, signext, how structs are split); the assembly
 shows the registers and the stack. Needs Docker.
 
-    python3 toolchain/pi32v2/abi_probe.py [probe.c ...]
+    python3 abi_probe.py [probe.c ...]
 """
 import glob, os, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))

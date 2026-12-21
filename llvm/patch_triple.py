@@ -2,7 +2,7 @@
 """Teach an LLVM checkout the pi32v2 architecture (Triple::pi32v2), next to every
 place Xtensa appears in the triple code, its data layout and runtime library. Idempotent.
 
-    python3 toolchain/pi32v2/llvm/patch_triple.py ~/src/llvm-project
+    python3 llvm/patch_triple.py ~/src/llvm-project
 """
 import re, sys
 

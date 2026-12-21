@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build LLVM with the pi32v2 target (llvm-mc, llvm-objdump, llc).
-#   toolchain/pi32v2/llvm/setup.sh [LLVM_SRC] [BUILD_DIR]
+#   llvm/setup.sh [LLVM_SRC] [BUILD_DIR]
 # LLVM_SRC: a checkout of llvm-project (tested: llvmorg-23.1.8), default ~/src/llvm-project.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
