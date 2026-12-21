@@ -10,7 +10,7 @@ nothing is copied out of their binaries. Our own definitions are written from th
 
 1. **ISA table** (`sweep.py`): every 16-bit first halfword through JieLi's disassembler; longer instructions
    swept again over their following halfwords. Then the fields of each family (registers, immediates) worked out
-   by flipping bits.
+   by flipping bits (`infer.py`, done: `isa.tsv`).
 2. **Assembler / disassembler** in modern LLVM (TableGen). Pass: our disassembler agrees with theirs on every word,
    and our assembler rebuilds `build/felucca.bin` from their `-S` output byte for byte.
 3. **Code generator**: the calling convention and frames (from small C files compiled by their clang), then
@@ -33,7 +33,6 @@ the `0x1…` ALU forms with a trailing `#`: probably a paired (dual-issue) slot,
 
 ```
 python3 toolchain/pi32v2/sweep_long.py build/pi32v2/first.tsv build/pi32v2/long.tsv   # about 12 s
-python3 toolchain/pi32v2/infer16.py build/pi32v2/first.tsv build/pi32v2/isa16.tsv
 ```
 
 - `sweep_long.py`: every 4- and 6-byte prefix (and every undecoded word) with its next halfword set to 0, each
@@ -42,11 +41,6 @@ python3 toolchain/pi32v2/infer16.py build/pi32v2/first.tsv build/pi32v2/isa16.ts
   immediates and `[npc + off]` loads (6 bytes).
 - Coverage: all 80,077 instructions in Tugboat's own `felucca.dis` start with a known first halfword of the right
   length. The undecoded space (`0xc0..0xd3` and parts of `0xe*`, `0xf*`) never appears in it.
-- `infer16.py`: 430 families of 2-byte instructions; 422 come out as plain fields (opcode mask and match, each
-  operand's bits with its encoding: unsigned, signed, scaled, 0 = 32 for shifts, one-hot masks for bit set /
-  clear). Left to describe by hand: push / pop register ranges, `[sp+#]` (6 bits x 4, no 0), and `rN = #`
-  (immediate split in two).
-
 ## Coverage: do we have every instruction?
 
 Four independent checks, all scripted:
@@ -58,12 +52,45 @@ Four independent checks, all scripted:
    swept in full if it differs. A bit-walk alone is not enough: sub-opcodes in the second halfword need several
    bits set at once (indexed and pre-increment addressing, FP conversions, special registers).
 3. **The space nothing decodes** (`probe_unknown.py`): 12,571 first halfwords x 256 random tails, 3.2 million
-   cases: none decodes. `0xc0..0xd3` and the gaps in `0xe*` / `0xf*` are unused.
+   cases: none decodes. `0xc0..0xd3` and the gaps in `0xe*` / `0xf*` are unused. With every feature on, 64
+   prefixes (`e4a0..e4bf`, `f4a0..f4bf`: halfword add / subtract of an immediate with saturation) decode only
+   when the tail is not zero; the long sweep finds them and `infer.py` counts them as long.
 4. **What JieLi's compiler produces** (`check.py`): Tugboat's whole firmware, a C corpus (every integer width,
    float, double, switch, varargs, structs, loops) and every pi32v2 builtin, at -O0 / -Os / -O2 / -O3, with and
    without features. Every instruction must be in the catalog, or the script fails and lists what is missing.
 
 `catalog.py` merges the sweeps into `docs/pi32v2-isa.md`, the instruction set for people.
+
+## Encodings: every bit of every instruction
+
+```
+export PI32V2_MATTR=+fprev2,+cordic,+instrev2,+full-rep      # the full sweeps use every feature
+python3 toolchain/pi32v2/infer.py build/pi32v2/first_all.tsv build/pi32v2/long_all.tsv build/pi32v2/full build/pi32v2/isa.json
+python3 toolchain/pi32v2/sweep_more.py build/pi32v2/uncovered.txt build/pi32v2/full     # if infer.py left prefixes out; then infer.py again
+python3 toolchain/pi32v2/encodings.py build/pi32v2/isa.json toolchain/pi32v2/isa.tsv docs/pi32v2-encodings.md
+python3 toolchain/pi32v2/model.py toolchain/pi32v2/isa.tsv --check build/pi32v2 --random 200000
+```
+
+- `infer.py` groups words into families (same text shape, connected by single-bit flips) and fits every
+  operand to the bits that change it: plain fields (unsigned, signed, scaled, split over two halfwords),
+  shift counts where 0 means 32 or 64, one-hot masks, register lists as bit sets, mode lists (`(ssat,x2)`)
+  as bit sets, and **modified immediates**: 12 bits as in Thumb-2 (a byte; the byte repeated in two or four
+  places; or `1bcdefgh` rotated right), with an inverted form for `&`. JieLi prints them in upper case
+  except in compares. What fits none of these is a small table (mode lists, a few push / pop and stack forms,
+  memory shifts): 74 in all.
+  It works in three stages: every second halfword of each swept prefix; then every member prefix and each
+  third-halfword bit at a few tails, decoded fresh (a member must act like its representative there); then,
+  for immediates split over both halfwords, every combination of their bits.
+- `sweep_more.py` gives prefixes that act differently from their group's representative one of their own,
+  grouped by behaviour on 64 random tails, and sweeps it in full.
+- `encodings.py` writes the result: `isa.tsv` (committed, 1,136 families, the input for TableGen) and
+  `docs/pi32v2-encodings.md` (each family's bit pattern and fields, for people).
+- `model.py` is a disassembler built from `isa.tsv` alone. It must print exactly what JieLi's does:
+  - all 28,947,706 swept words agree (every first halfword, every second halfword of every swept prefix, the
+    stage-B / C words, including the "not an instruction" answers);
+  - 300,000 fresh random words agree.
+- One thing is not encoding: JieLi prints `rep N rX {` with or without the `{` depending on what follows in
+  the listing. The model leaves the `{` out.
 
 ## What JieLi's compiler knows (its own help and diagnostics)
 
