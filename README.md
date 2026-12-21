@@ -11,7 +11,7 @@ nothing is copied out of their binaries. Our own definitions are written from th
 1. **ISA table** (`sweep.py`): every 16-bit first halfword through JieLi's disassembler; longer instructions
    swept again over their following halfwords. Then the fields of each family (registers, immediates) worked out
    by flipping bits (`infer.py`, done: `isa.tsv`).
-2. **Assembler / disassembler** in modern LLVM (TableGen). Pass: our disassembler agrees with theirs on every word,
+2. **Assembler / disassembler** in modern LLVM (TableGen; disassembler done). Pass: our disassembler agrees with theirs on every word,
    and our assembler rebuilds `build/felucca.bin` from their `-S` output byte for byte.
 3. **Code generator**: the calling convention and frames (from small C files compiled by their clang), then
    instruction selection; later hardware loops (`rep`), post-increment addressing, the DSP instructions.
@@ -91,6 +91,34 @@ python3 toolchain/pi32v2/model.py toolchain/pi32v2/isa.tsv --check build/pi32v2 
   - 300,000 fresh random words agree.
 - One thing is not encoding: JieLi prints `rep N rX {` with or without the `{` depending on what follows in
   the listing. The model leaves the `{` out.
+
+## LLVM: the pi32v2 target (`llvm/`)
+
+```
+git clone --depth 1 --branch llvmorg-23.1.8 https://github.com/llvm/llvm-project ~/src/llvm-project
+toolchain/pi32v2/llvm/setup.sh            # ~10 min the first time; builds llvm-mc and llvm-objdump
+python3 toolchain/pi32v2/llvm/check_llvm.py --all --random 1000000
+```
+
+- `setup.sh` generates the instruction definitions, adds `pi32v2` to LLVM's triple list
+  (`patch_triple.py`), links `llvm/PI32V2` into the checkout as `lib/Target/PI32V2` and builds.
+- `gen_td.py` turns `isa.tsv` into TableGen (`PI32V2InstrInfo.td`, one instruction per family) and C++
+  (`PI32V2GenOperands.inc`: decoders for immediates, tables and modified immediates;
+  `PI32V2GenLength.inc`: the length of every first halfword). Encodings that overlap go into decoder
+  layers tried in order, so the most specific family wins, as in JieLi's disassembler.
+- Hand-written: registers (`r0`..`r15`, pairs `r1_r0`..), the printer (lists, modes, lanes), the
+  disassembler driver, registration. No code generator yet.
+- `check_llvm.py` puts words in a small ELF file under one label each, decodes it with our
+  `llvm-objdump --triple=pi32v2` and compares with `model.py`.
+
+Results:
+- LLVM's disassembler agrees with the model, and so with JieLi's, on every first halfword, on every second
+  halfword of all 5,243 long first halfwords (344,670,784 words with the first halfwords and a million random 6-byte words): no difference.
+- Tugboat's own `felucca.elf`: every one of the 118,796 instructions JieLi's objdump decodes prints the same
+  with ours. The rest are jump tables and string pools that JieLi's objdump labels as data.
+
+Next: the assembler (parser and encoder) and the ELF object writer, checked by reassembling the
+firmware byte for byte; then the code generator.
 
 ## What JieLi's compiler knows (its own help and diagnostics)
 
