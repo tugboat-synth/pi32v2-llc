@@ -145,7 +145,9 @@ defm SRA : BinRR<">>>", sra>, BinRI<">>>", sra, immSh>;
 
 def RSUBri : PIC<(outs GPR:$rd), (ins pimm:$a, GPR:$b), "$rd = $a - $b",
                  [(set GPR:$rd, (sub immRSub:$a, GPR:$b))]>;
-def NOT : PIC<(outs GPR:$rd), (ins GPR:$a), "$rd = ~$a", [(set GPR:$rd, (not GPR:$a))]>;
+def NOT : PIC<(outs GPRL:$rd), (ins GPRL:$a), "$rd = ~$a", [(set GPRL:$rd, (not GPRL:$a))]>;   // r0..r7 only
+def CLZ : PIC<(outs GPR:$rd), (ins GPR:$a), "$rd = clz($a)", [(set GPR:$rd, (ctlz GPR:$a))]>;
+def REV8 : PIC<(outs GPR:$rd), (ins GPR:$a), "$rd = rev8($a)", [(set GPR:$rd, (bswap GPR:$a))]>;
 
 def SDIV : PIC<(outs GPR:$rd), (ins GPR:$a, GPR:$b), "$rd = $a / $b (s)",
                [(set GPR:$rd, (sdiv GPR:$a, GPR:$b))]>;

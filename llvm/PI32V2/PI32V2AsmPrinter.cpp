@@ -45,6 +45,8 @@ public:
 
   StringRef getPassName() const override { return "pi32v2 assembly printer"; }
   void emitInstruction(const MachineInstr *MI) override;
+  bool PrintAsmOperand(const MachineInstr *MI, unsigned OpNo, const char *ExtraCode,
+                       raw_ostream &OS) override;
 
 private:
   const MCExpr *symbolOf(const MachineOperand &MO);
@@ -53,6 +55,22 @@ private:
 } // namespace
 
 char PI32V2AsmPrinter::ID = 0;
+
+bool PI32V2AsmPrinter::PrintAsmOperand(const MachineInstr *MI, unsigned OpNo,
+                                       const char *ExtraCode, raw_ostream &OS) {
+  if (ExtraCode && ExtraCode[0])
+    return AsmPrinter::PrintAsmOperand(MI, OpNo, ExtraCode, OS);
+  const MachineOperand &MO = MI->getOperand(OpNo);
+  if (MO.isReg()) {
+    OS << PI32V2InstPrinter::getRegisterName(MO.getReg());
+    return false;
+  }
+  if (MO.isImm()) {
+    OS << MO.getImm();
+    return false;
+  }
+  return AsmPrinter::PrintAsmOperand(MI, OpNo, ExtraCode, OS);
+}
 
 const MCExpr *PI32V2AsmPrinter::symbolOf(const MachineOperand &MO) {
   MCSymbol *S;
@@ -118,7 +136,8 @@ void PI32V2AsmPrinter::emitInstruction(const MachineInstr *MI) {
 
   // As JieLi writes them: "rets" and "pc" alone, without braces; "r0 += 1".
   std::string L = Line.str();
-  if (L.find("{rets}") != std::string::npos)
+  // "[--sp] = rets" has its own form; a pop of rets alone stays "{rets} = [sp++]".
+  if (StringRef(L).starts_with("[--sp]") && L.find("{rets}") != std::string::npos)
     L.replace(L.find("{rets}"), 6, "rets");
   if (L.find("{pc}") != std::string::npos)
     L.replace(L.find("{pc}"), 4, "pc");

@@ -91,7 +91,7 @@ bool PI32V2DAGToDAGISel::selectAddr(SDNode *Parent, SDValue N, SDValue &Base, SD
       // The final offset is known only once the frame is laid out; keep it small.
       if (C >= -1024 && C < 1024) {
         Base = CurDAG->getTargetFrameIndex(FI->getIndex(), MVT::i32);
-        Off = CurDAG->getTargetConstant(C, DL, MVT::i32);
+        Off = CurDAG->getSignedTargetConstant(C, DL, MVT::i32);
         return true;
       }
     } else if (B.getOpcode() == ISD::CopyFromReg &&
@@ -101,12 +101,12 @@ bool PI32V2DAGToDAGISel::selectAddr(SDNode *Parent, SDValue N, SDValue &Base, SD
       T.replace(T.find("r9"), 2, "sp");
       if (fitsValue(C, T)) {
         Base = CurDAG->getRegister(PI32V2::SP, MVT::i32);
-        Off = CurDAG->getTargetConstant(C, DL, MVT::i32);
+        Off = CurDAG->getSignedTargetConstant(C, DL, MVT::i32);
         return true;
       }
     } else if (fitsValue(C, memTemplate(Parent))) {
       Base = B;
-      Off = CurDAG->getTargetConstant(C, DL, MVT::i32);
+      Off = CurDAG->getSignedTargetConstant(C, DL, MVT::i32);
       return true;
     }
   }

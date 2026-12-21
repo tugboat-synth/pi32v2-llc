@@ -36,7 +36,6 @@ PI32V2TargetLowering::PI32V2TargetLowering(const TargetMachine &TM, const PI32V2
   setMinimumJumpTableEntries(INT_MAX);        // no jump tables yet
 
   for (MVT VT : MVT::integer_valuetypes()) {
-    setLoadExtAction(ISD::EXTLOAD, MVT::i32, VT, Expand);
     setLoadExtAction(ISD::EXTLOAD, VT, MVT::i1, Promote);
     setLoadExtAction(ISD::ZEXTLOAD, VT, MVT::i1, Promote);
     setLoadExtAction(ISD::SEXTLOAD, VT, MVT::i1, Promote);
@@ -56,10 +55,12 @@ PI32V2TargetLowering::PI32V2TargetLowering(const TargetMachine &TM, const PI32V2
 
   setOperationAction(ISD::SIGN_EXTEND_INREG, MVT::i1, Expand);
   for (unsigned Op : {ISD::SREM, ISD::UREM, ISD::SDIVREM, ISD::UDIVREM, ISD::MULHU, ISD::MULHS,
-                      ISD::UMUL_LOHI, ISD::SMUL_LOHI, ISD::ROTL, ISD::ROTR, ISD::BSWAP,
-                      ISD::CTPOP, ISD::CTLZ, ISD::CTTZ, ISD::SHL_PARTS, ISD::SRA_PARTS,
+                      ISD::UMUL_LOHI, ISD::SMUL_LOHI, ISD::ROTL, ISD::ROTR,
+                      ISD::CTPOP, ISD::CTTZ, ISD::SHL_PARTS, ISD::SRA_PARTS,
                       ISD::SRL_PARTS, ISD::UADDO_CARRY, ISD::USUBO_CARRY})
     setOperationAction(Op, MVT::i32, Expand);
+
+  setOperationAction(ISD::CTLZ_ZERO_POISON, MVT::i32, Expand);    // as CTLZ: clz(0) is 32
 
   setOperationAction(ISD::VASTART, MVT::Other, Custom);
   setOperationAction(ISD::VAARG, MVT::Other, Expand);
@@ -388,7 +389,7 @@ SDValue PI32V2TargetLowering::lowerBR_CC(SDValue Op, SelectionDAG &DAG) const {
   unsigned C = condOf(cast<CondCodeSDNode>(Op.getOperand(1))->get());
   if (auto *K = dyn_cast<ConstantSDNode>(RHS))
     if (smallCompareImm(C, K->getSExtValue()))
-      RHS = DAG.getTargetConstant(K->getSExtValue(), DL, MVT::i32);
+      RHS = DAG.getSignedTargetConstant(K->getSExtValue(), DL, MVT::i32);
   return DAG.getNode(PI32V2ISD::BR_CC, DL, MVT::Other, Chain, Op.getOperand(4), LHS, RHS,
                      DAG.getTargetConstant(C, DL, MVT::i32));
 }
@@ -445,4 +446,20 @@ MachineBasicBlock *PI32V2TargetLowering::EmitInstrWithCustomInserter(MachineInst
       .addMBB(False);
   MI.eraseFromParent();
   return Join;
+}
+
+// Inline assembly: "r" is any of r0..r15.
+PI32V2TargetLowering::ConstraintType
+PI32V2TargetLowering::getConstraintType(StringRef Constraint) const {
+  if (Constraint == "r")
+    return C_RegisterClass;
+  return TargetLowering::getConstraintType(Constraint);
+}
+
+std::pair<unsigned, const TargetRegisterClass *>
+PI32V2TargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
+                                                   StringRef Constraint, MVT VT) const {
+  if (Constraint == "r")
+    return {0U, &PI32V2::GPRRegClass};
+  return TargetLowering::getRegForInlineAsmConstraint(TRI, Constraint, VT);
 }

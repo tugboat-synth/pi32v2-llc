@@ -13,6 +13,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "PI32V2FrameLowering.h"
+#include <algorithm>
 #include "MCTargetDesc/PI32V2MCTargetDesc.h"
 #include "PI32V2InstrInfo.h"
 #include "PI32V2MachineFunctionInfo.h"
@@ -50,8 +51,8 @@ void PI32V2FrameLowering::determineCalleeSaves(MachineFunction &MF, BitVector &S
     SavedRegs.set(PI32V2::RETS);
   if (hasFP(MF))
     SavedRegs.set(PI32V2::R7);
-  // A frame too big for "sp += imm" is moved through r4 and r5, as JieLi does.
-  if (MF.getFrameInfo().estimateStackSize(MF) > 4000) {
+  // A frame too big for four "sp += imm" is moved through r4 and r5, as JieLi does.
+  if (MF.getFrameInfo().estimateStackSize(MF) > 4 * 4092 - 64) {
     SavedRegs.set(PI32V2::R4);
     SavedRegs.set(PI32V2::R5);
   }
@@ -59,10 +60,12 @@ void PI32V2FrameLowering::determineCalleeSaves(MachineFunction &MF, BitVector &S
 
 void PI32V2FrameLowering::processFunctionBeforeFrameFinalized(MachineFunction &MF,
                                                               RegScavenger *RS) const {
-  // Far frame offsets are computed in scavenged registers; keep a slot to spill one.
+  // Far frame offsets are computed in two scavenged registers (N, then sp); keep slots
+  // to spill both when none is free.
   MachineFrameInfo &MFI = MF.getFrameInfo();
   if (RS && MFI.estimateStackSize(MF) > 1000)
-    RS->addScavengingFrameIndex(MFI.CreateSpillStackObject(4, Align(4)));
+    for (int K = 0; K < 2; ++K)
+      RS->addScavengingFrameIndex(MFI.CreateSpillStackObject(4, Align(4)));
 }
 
 // rets at the top, then r15 .. r4 downwards: the order one push stores them in.
@@ -82,14 +85,18 @@ bool PI32V2FrameLowering::assignCalleeSavedSpillSlots(MachineFunction &MF,
   return true;
 }
 
-// sp += N. Beyond what "sp += imm" holds: r4 = N; r5 = sp; r4 += r5; sp = r4 (r4 and
-// r5 are saved for this in such frames, and free in the epilogue).
+// sp += N, as JieLi does it: up to four "sp += imm" (-4096..4092 each); beyond that
+// r4 = N; r5 = sp; r4 += r5; sp = r4 (r4 and r5 are saved for this in such frames).
 static void adjustSP(MachineBasicBlock &MBB, MachineBasicBlock::iterator I, const DebugLoc &DL,
                      const TargetInstrInfo &TII, int64_t N, MachineInstr::MIFlag Flag) {
   if (!N)
     return;
-  if (N >= -4096 && N <= 4092) {
-    BuildMI(MBB, I, DL, TII.get(PI32V2::ADDSP)).addImm(N).setMIFlag(Flag);
+  if (N >= -4 * 4096 && N <= 4 * 4092) {
+    while (N) {
+      int64_t Step = std::clamp<int64_t>(N, -4096, 4092);
+      BuildMI(MBB, I, DL, TII.get(PI32V2::ADDSP)).addImm(Step).setMIFlag(Flag);
+      N -= Step;
+    }
     return;
   }
   BuildMI(MBB, I, DL, TII.get(PI32V2::MOVi), PI32V2::R4).addImm(N).setMIFlag(Flag);

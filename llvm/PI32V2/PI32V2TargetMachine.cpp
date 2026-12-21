@@ -43,6 +43,7 @@ public:
   PI32V2TargetMachine &getPI32V2TargetMachine() const { return getTM<PI32V2TargetMachine>(); }
 
   void addIRPasses() override {
+    addPass(createPI32V2LowerIntrinsics());
     addPass(createAtomicExpandLegacyPass());
     TargetPassConfig::addIRPasses();
   }

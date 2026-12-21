@@ -21,6 +21,11 @@ public:
                                const SmallVectorImpl<ISD::InputArg> &Ins, const SDLoc &DL,
                                SelectionDAG &DAG, SmallVectorImpl<SDValue> &InVals) const override;
   SDValue LowerCall(CallLoweringInfo &CLI, SmallVectorImpl<SDValue> &InVals) const override;
+  bool isCheapToSpeculateCtlz(Type *) const override { return true; }    // clz(0) is 32
+  ConstraintType getConstraintType(StringRef Constraint) const override;
+  std::pair<unsigned, const TargetRegisterClass *>
+  getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI, StringRef Constraint,
+                               MVT VT) const override;
   bool CanLowerReturn(CallingConv::ID CC, MachineFunction &MF, bool IsVarArg,
                       const SmallVectorImpl<ISD::OutputArg> &Outs, LLVMContext &Context,
                       const Type *RetTy) const override;

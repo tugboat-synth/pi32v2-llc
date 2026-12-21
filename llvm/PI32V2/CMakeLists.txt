@@ -20,6 +20,7 @@ add_llvm_target(PI32V2CodeGen
   PI32V2InstrInfo.cpp
   PI32V2ISelDAGToDAG.cpp
   PI32V2ISelLowering.cpp
+  PI32V2LowerIntrinsics.cpp
   PI32V2RegisterInfo.cpp
   PI32V2SelectionDAGInfo.cpp
   PI32V2Subtarget.cpp

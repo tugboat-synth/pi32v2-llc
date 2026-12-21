@@ -5,9 +5,11 @@
 
 namespace llvm {
 class FunctionPass;
+class ModulePass;
 class PI32V2TargetMachine;
 
 FunctionPass *createPI32V2ISelDag(PI32V2TargetMachine &TM);
+ModulePass *createPI32V2LowerIntrinsics();
 } // namespace llvm
 
 #endif

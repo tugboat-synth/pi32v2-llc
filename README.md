@@ -150,6 +150,12 @@ Results:
 
 ## Code generator (`llc -mtriple=pi32v2`)
 
+Tugboat's LLVM build uses the [pi32v2 LLVM](https://github.com/jvitkauskas/pi32v2-llvm) (`TOOLCHAIN=llvm`,
+`docs/building.md`), which is further along: it runs Felucca on the FM-1 and builds Rust. This one stays as an
+independent cross-check of the ISA tables, the assembler and the ABI. Its output passes pi32v2-isa's differential
+test against JieLi's compiler (`tools/llvm/ctest.py`: 4595 / 4595 calls at -O0, -O1, -O2, -Os) and the IR test that
+was run on the FM-1 (`cgtest.py`: 255 / 255), in that repository's simulator.
+
 The calling convention and frames are JieLi's, worked out from small C files: `docs/pi32v2-abi.md`
 (`abi_probe.py` compiles `cc/*.c` with their clang to assembly, IR and bitcode).
 
@@ -161,7 +167,7 @@ The calling convention and frames are JieLi's, worked out from small C files: `d
   still reads. So `llc` compiles any C JieLi's clang does, before we have a clang of our own.
 - Done: integer arithmetic, loads and stores, branches, selects, calls and tail calls, frames (big ones
   and `alloca` too), varargs, structs by value and as results, soft float and 64-bit values through the
-  libgcc names, atomics as `__sync_*` calls.
+  libgcc names, atomics as `__sync_*` calls, JieLi's `__builtin_pi32v2_*`, inline assembly.
 - Not yet: 64-bit values in register pairs, `if` blocks instead of branches, post-increment addressing,
   hardware loops (`rep`), paired instructions, jump tables, the FPU and DSP instructions.
 
@@ -169,8 +175,7 @@ The calling convention and frames are JieLi's, worked out from small C files: `d
 python3 toolchain/pi32v2/llvm/cmp_cc.py      # each function's size, ours against JieLi's
 ```
 
-On the probes: 92 functions, ours 12.7% larger than JieLi's, 28 the same byte for byte. Nothing has run
-on hardware yet; the next check is running the code (an instruction-set simulator, then the FM-1).
+On the probes: 92 functions, ours 12.7% larger than JieLi's, 28 the same byte for byte.
 
 ## What JieLi's compiler knows (its own help and diagnostics)
 

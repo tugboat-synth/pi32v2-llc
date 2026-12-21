@@ -42,6 +42,10 @@ public:
 
 protected:
   bool hasFPImpl(const MachineFunction &MF) const override;
+  // Frames are addressed from sp (from r7 only with alloca): keep the slot within reach.
+  bool allocateScavengingFrameIndexesNearIncomingSP(const MachineFunction &MF) const override {
+    return hasFP(MF);
+  }
 };
 
 } // namespace llvm
