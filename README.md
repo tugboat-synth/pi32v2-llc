@@ -124,12 +124,18 @@ The assembler (`llvm-mc -triple=pi32v2 -filetype=obj`):
   A pc-relative value counts from the end of the instruction.
 - `if (cond) {` opens a block of 1 to 4 instructions, `} else {` 0 to 3 more ("it block"; they do not
   nest). The counts are bits 28-31 of the head: (then - 1) << 2 | else.
+- `rep N {` / `rep rN {` ... `}` is a hardware loop; the head holds the body's size in bytes.
+- `goto 1f` / `goto 1b` (numbered labels) and `goto .` (this instruction) work as in GNU as.
+- Of instructions of the same length and shape, JieLi's assembler prefers some over others; `prefer.py`
+  measured which (`prefer.tsv`), and ours follows it. Immediates are 32-bit: `0xFFFFFFFF` is `-1`.
 - Comments start with `;`, as in JieLi's compiler output; one statement per line.
 - JieLi's assembler takes optional instructions as `-mfprev2 -mcordic -minstrev2`, not `-mattr`.
 
 Checks: `asm_check.py` (our Python encoder against JieLi's assembler on decoded texts),
-`llvm/asm_lines.py FILE` (our llvm-mc against JieLi's assembler line by line) and `llvm/cmp_obj.py`
-(two objects: sections byte for byte, relocations by the place they point to).
+`llvm/asm_lines.py FILE` (our llvm-mc against JieLi's assembler line by line), `llvm/cmp_obj.py`
+(two objects: sections, their flags and alignment byte for byte, relocations by the place they point to) and
+`llvm/check_fw.py` (the whole firmware: JieLi's compiler output and the `.S` files through both assemblers,
+both sets linked with JieLi's linker, the loaded sections compared).
 
 Results:
 - LLVM's disassembler agrees with the model, and so with JieLi's, on every first halfword, on every second
@@ -137,6 +143,10 @@ Results:
 - Tugboat's own `felucca.elf`: every one of the 118,796 instructions JieLi's objdump decodes prints the same
   with ours. The rest are jump tables and string pools that JieLi's objdump labels as data.
 - The encoder: 1,060,000 instructions (every 2-byte one and a million long ones) encode back to themselves.
+- The Python encoder against JieLi's assembler: of 92,054 decoded texts JieLi accepts 44,312, and all
+  44,312 encode the same.
+- The firmware (`check_fw.py`): all 5 objects the same as JieLi's (642 sections, 10,219 relocations), and the
+  linked `text`, `data`, `ram_text` and `c1_text` (560,428 bytes) the same byte for byte.
 
 ## What JieLi's compiler knows (its own help and diagnostics)
 

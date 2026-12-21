@@ -21,6 +21,7 @@ namespace llvm {
 class MCContext;
 class MCExpr;
 class MCInst;
+class MCSymbol;
 
 namespace PI32V2 {
 
@@ -43,9 +44,10 @@ struct PValue {
 // Cut LINE into its key and values. Symbols are made in CTX. False: not pi32v2
 // syntax (an unknown list register, say); Err says why. FORCESYM: read the
 // FORCESYM-th word of the syntax as a symbol instead; NUMWORDS: how many there are.
+// DOT: "." (this instruction) is a symbol made here; the caller places it.
 bool parseLine(StringRef Line, MCContext &Ctx, std::string &Key,
                SmallVectorImpl<PValue> &Vals, std::string &Err, int ForceSym = -1,
-               int *NumWords = nullptr);
+               int *NumWords = nullptr, MCSymbol **Dot = nullptr);
 
 // The instructions whose shape is KEY, in the assembler's order (length, then encoding).
 ArrayRef<PIEntry> entriesFor(StringRef Key);

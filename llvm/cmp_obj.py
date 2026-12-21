@@ -42,6 +42,10 @@ class Elf:
                 out[n] = ("nobits", s[5])
         return out
 
+    def attrs(self):
+        """name -> (type, flags, alignment) of sections with contents."""
+        return {n: (s[1], s[2], s[8]) for n, s in zip(self.names, self.sh) if s[1] in (1, 8)}
+
     def relocs(self):
         """section name -> sorted [(offset, type, target)]; target = (section, offset) or symbol name."""
         out = defaultdict(list)
@@ -86,6 +90,11 @@ def main():
                   f"theirs {b[n][k - k % 2:k - k % 2 + 8].hex() if k is not None else ''}")
         else:
             same_bytes += 1
+    aa, ab = ours.attrs(), theirs.attrs()
+    for n in sorted(set(aa) & set(ab)):
+        if aa[n] != ab[n]:
+            bad += 1
+            print(f"   section {n}: type, flags, alignment {aa[n]} vs {ab[n]}")
     ra, rb = ours.relocs(), theirs.relocs()
     rel_same = rel_total = 0
     for n in sorted(set(ra) | set(rb)):

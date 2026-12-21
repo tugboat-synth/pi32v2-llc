@@ -154,7 +154,7 @@ struct ExprParser {
 
 bool llvm::PI32V2::parseLine(StringRef Line, MCContext &Ctx, std::string &Key,
                              SmallVectorImpl<PValue> &Vals, std::string &Err,
-                             int ForceSym, int *NumWords) {
+                             int ForceSym, int *NumWords, MCSymbol **Dot) {
   int WordNo = 0;
   Line = Line.trim();
   // A trailing mode list "(rnd, ssat)" (maybe before the pair mark '#') is one value.
@@ -332,6 +332,19 @@ bool llvm::PI32V2::parseLine(StringRef Line, MCContext &Ctx, std::string &Key,
         continue;
       }
     }
+    if (isdigit(C) && (StringRef(Key).ends_with("goto") || StringRef(Key).ends_with("call"))) {
+      const char *Q = P;                    // "goto 1f" / "goto 1b": a numbered local label
+      unsigned N = 0;
+      while (Q < End && isdigit(*Q))
+        N = N * 10 + (*Q - '0'), ++Q;
+      if (Q < End && (*Q == 'f' || *Q == 'b') && (Q + 1 == End || !isWordChar(Q[1]))) {
+        MCSymbol *Sym = Ctx.getDirectionalLocalSymbol(N, *Q == 'b');
+        Vals.push_back({0, MCSymbolRefExpr::create(Sym, Ctx)});
+        Key += '\x01';
+        P = Q + 1;
+        continue;
+      }
+    }
     if (isdigit(C) || (C == '-' && P + 1 < End && isdigit(P[1]))) {
       const char *Q = P;
       int64_t V;
@@ -347,6 +360,14 @@ bool llvm::PI32V2::parseLine(StringRef Line, MCContext &Ctx, std::string &Key,
       while (Q < End && (isWordChar(*Q) || *Q == '.' || *Q == '$'))
         ++Q;
       StringRef W(P, Q - P);
+      if (W == "." && Dot) {                // this instruction's address
+        if (!*Dot)
+          *Dot = Ctx.createTempSymbol();
+        Vals.push_back({0, MCSymbolRefExpr::create(*Dot, Ctx)});
+        Key += '\x01';
+        P = Q;
+        continue;
+      }
       // A word of the syntax, unless it names a branch target ("goto b") or the
       // caller asks for this one as a symbol (a label that shares a word's name).
       bool AfterBranch = StringRef(Key).ends_with("goto") || StringRef(Key).ends_with("call");

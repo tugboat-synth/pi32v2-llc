@@ -5,6 +5,7 @@
 #include "TargetInfo/PI32V2TargetInfo.h"
 #include "llvm/MC/MCAsmInfoELF.h"
 #include "llvm/MC/MCInstrInfo.h"
+#include "llvm/MC/MCObjectFileInfo.h"
 #include "llvm/MC/MCRegisterInfo.h"
 #include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/MC/TargetRegistry.h"
@@ -41,6 +42,21 @@ static MCAsmInfo *createPI32V2MCAsmInfo(const MCRegisterInfo &MRI,
   return new PI32V2MCAsmInfo(TT, Options);
 }
 
+// Code is halfwords: .text is 2-aligned, as in JieLi's objects (LLVM's default is 4).
+namespace {
+class PI32V2MCObjectFileInfo : public MCObjectFileInfo {
+public:
+  unsigned getTextSectionAlignment() const override { return 2; }
+};
+} // namespace
+
+static MCObjectFileInfo *createPI32V2MCObjectFileInfo(MCContext &Ctx, bool PIC,
+                                                      bool LargeCodeModel = false) {
+  MCObjectFileInfo *MOFI = new PI32V2MCObjectFileInfo();
+  MOFI->initMCObjectFileInfo(Ctx, PIC, LargeCodeModel);
+  return MOFI;
+}
+
 static MCInstrInfo *createPI32V2MCInstrInfo() {
   MCInstrInfo *X = new MCInstrInfo();
   InitPI32V2MCInstrInfo(X);
@@ -72,6 +88,7 @@ static MCInstPrinter *createPI32V2MCInstPrinter(const Triple &T,
 extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializePI32V2TargetMC() {
   Target &T = getThePI32V2Target();
   RegisterMCAsmInfoFn X(T, createPI32V2MCAsmInfo);
+  TargetRegistry::RegisterMCObjectFileInfo(T, createPI32V2MCObjectFileInfo);
   TargetRegistry::RegisterMCInstrInfo(T, createPI32V2MCInstrInfo);
   TargetRegistry::RegisterMCRegInfo(T, createPI32V2MCRegisterInfo);
   TargetRegistry::RegisterMCSubtargetInfo(T, createPI32V2MCSubtargetInfo);

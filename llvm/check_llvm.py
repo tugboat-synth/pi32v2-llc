@@ -86,7 +86,7 @@ def llvm_decode(words, objdump=OBJDUMP):
 
 MODEL = None
 LLVM_MC = os.path.expanduser("~/src/llvm-build-pi32v2/bin/llvm-mc")
-ENC = re.compile(r"//\s*encoding: \[([^\]]*)\]")
+ENC = re.compile(r"[;/]+\s*encoding: \[([^\]]*)\]")
 
 
 def reencode(words):
@@ -101,7 +101,7 @@ def reencode(words):
             bs = bytes(int(x, 16) for x in m[1].split(","))
             out.append((len(bs), int.from_bytes(bs, "little")))
     if len(out) != len(words):
-        raise SystemExit(f"check_llvm: {len(words)} words in, {len(out)} encodings out\n{res.stderr[:2000]}")
+        raise RuntimeError(f"check_llvm: {len(words)} words in, {len(out)} encodings out\n{res.stderr[:2000]}")   # not SystemExit: that hangs the Pool
     return out
 
 

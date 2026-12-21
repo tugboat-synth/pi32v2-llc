@@ -2,8 +2,9 @@
 """pi32v2: does our llvm-mc assemble each line as JieLi's assembler does?
 
 Each line of FILE goes under its own label, in one source for each assembler;
-the bytes under each label are compared. Lines with branches to labels need
-their context: leave them out (whole files: cmp_obj.py).
+the bytes under each label are compared. Lines with branches to labels, and
+the first of a pair ("...  #", issued with the next line), need their context: they
+are left out (whole files: cmp_obj.py).
 
     python3 toolchain/pi32v2/llvm/asm_lines.py FILE
 """
@@ -52,7 +53,9 @@ def ours(lines):
 
 def main():
     # .L symbols must be defined in the file; elsewhere-defined ordinary symbols need not
-    lines = [l.rstrip("\n").replace(".L", "XL") for l in open(sys.argv[1]) if l.strip()]
+    # a line ending in '#' pairs with the next one (dual issue): those need their partner
+    lines = [l.rstrip("\n").replace(".L", "XL") for l in open(sys.argv[1])
+             if l.strip() and not l.rstrip().endswith("#")]
     mine = ours(lines)
     theirs = assemble(lines)
     same = diff = 0

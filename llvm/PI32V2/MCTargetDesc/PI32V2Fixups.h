@@ -31,6 +31,28 @@ inline bool invModImm(uint32_t V, uint64_t &F) {
   return false;
 }
 
+// The value a field gives: as the disassembler's decoders, for the encoder's checks.
+inline uint32_t modImm(uint64_t F) {
+  unsigned Top = F >> 8 & 15;
+  uint32_t X = F & 0xff;
+  switch (Top) {
+  case 0:
+    return X;
+  case 1:
+    return X << 16 | X;
+  case 2:
+    return X << 24 | X << 8;
+  case 3:
+    return X * 0x01010101u;
+  }
+  uint32_t V = 0x80 | (F & 0x7f);
+  unsigned R = F >> 7 & 31;
+  return V >> R | V << (32 - R);
+}
+
+// Two operand values are the same as 32-bit numbers (-1 and 0xffffffff).
+inline bool sameValue(int64_t A, int64_t B) { return uint32_t(A) == uint32_t(B); }
+
 #include "PI32V2GenInverse.inc"
 
 } // namespace PI32V2

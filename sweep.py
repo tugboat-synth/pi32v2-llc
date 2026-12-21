@@ -98,33 +98,36 @@ def assemble(lines, mattr=None):
             names = []
             for k, part in enumerate(parts):
                 src = [".text"]
-                for i in part:
+                at = {}                                # source line number -> index in part
+                for j, i in enumerate(part):
                     src.append(f"t{i:08x}:")
-                    src.append(lines[i])
+                    for x in lines[i].split("\n"):   # an entry may span lines (a pair "a  #\nb")
+                        src.append(x)
+                        at[len(src)] = j
                 src.append(f"t{0xffffffff:08x}:")
                 src.append("nop")
                 n = f"a{k}"
                 open(os.path.join(d, n + ".s"), "w").write("\n".join(src) + "\n")
-                names.append((n, part))
+                names.append((n, part, at))
             # the assembler takes features as -m options (-Xclang -target-feature is ignored for .s)
             feats = "".join(f"-m{x[1:]} " for x in mattr.split(",") if x.startswith("+") and x != "+full-rep")
             dopts = f"-mattr={mattr} " if mattr else ""
             script = " ; ".join(
                 f"rm -f {n}.o ; timeout 60 /opt/jieli/common/bin/clang -target pi32v2 {feats}-c {n}.s -o {n}.o 2> {n}.err "
                 f"|| echo 'error: failed or hung (an unclosed block hangs it)' >> {n}.err ; "
-                f"/opt/jieli/common/bin/objdump -d -print-imm-hex {dopts}{n}.o > {n}.txt 2>/dev/null" for n, _ in names)
+                f"/opt/jieli/common/bin/objdump -d -print-imm-hex {dopts}{n}.o > {n}.txt 2>/dev/null" for n, _, _ in names)
             subprocess.run(["docker", "run", "--rm", "--platform", "linux/amd64", "-v", f"{d}:/w",
                             "-v", f"{TC}:/opt/jieli:ro", "-w", "/w", "debian:bookworm-slim", "sh", "-c", script],
                            capture_output=True, text=True)
             nxt = []
-            for n, part in names:
+            for n, part, at in names:
                 bad, unplaced = set(), False
                 for line in open(os.path.join(d, n + ".err")):
                     m = re.match(rf"{n}\.s:(\d+):\d+: error", line)
                     if m:
-                        ln = int(m[1])                 # line 1 is .text, then label / line pairs
-                        if ln >= 3 and ln % 2 == 1 and (ln - 3) // 2 < len(part):
-                            bad.add((ln - 3) // 2)
+                        ln = int(m[1])
+                        if ln in at:
+                            bad.add(at[ln])
                         else:
                             unplaced = True
                     elif "error" in line:

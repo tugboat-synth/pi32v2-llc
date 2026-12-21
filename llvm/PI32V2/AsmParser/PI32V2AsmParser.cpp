@@ -50,6 +50,7 @@ struct PI32V2Operand : public MCParsedAsmOperand {
 
 class PI32V2AsmParser : public MCTargetAsmParser {
   MCInst Pending;            // the instruction parseInstruction matched
+  MCSymbol *PendingDot = nullptr;   // "." in it: a label to place at it
   bool HavePending = false;
 
   // An open "if (...) {" or "rep N {" block.
@@ -96,8 +97,11 @@ public:
     std::string Key, Err;
     SmallVector<PValue, 8> Vals;
     int Words = 0;
-    if (!parseLine(Line, getContext(), Key, Vals, Err, -1, &Words))
+    MCSymbol *Dot = nullptr;
+    if (!parseLine(Line, getContext(), Key, Vals, Err, -1, &Words, &Dot))
       return Error(Loc, "pi32v2: " + Err);
+    if (Dot)
+      PendingDot = Dot;
     // No such shape: maybe a symbol is named like a word of the syntax.
     for (int W = Words - 1; W >= 0 && entriesFor(Key).empty(); --W) {
       std::string K2, E2;
@@ -147,7 +151,13 @@ public:
     return false;
   }
 
-  void emit(const MCInst &I, MCStreamer &Out) { Out.emitInstruction(I, getSTI()); }
+  void emit(const MCInst &I, MCStreamer &Out) {
+    if (PendingDot) {
+      Out.emitLabel(PendingDot);
+      PendingDot = nullptr;
+    }
+    Out.emitInstruction(I, getSTI());
+  }
 
   bool closeRep(SMLoc Loc, MCStreamer &Out) {
     InBlock = IsRep = false;

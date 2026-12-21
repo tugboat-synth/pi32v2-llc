@@ -51,6 +51,7 @@ class Model:
 
     def encode(self, text):
         """Every encoding of TEXT the table allows, as JieLi's assembler ranks them: [(len, word)].
+        Shortest first; then see below.
         An encoding counts if it decodes back to TEXT or to an alias of it: JieLi reads
         "a op= b" also as "a = a op b", and on equal length takes that form."""
         out = {}
@@ -65,7 +66,8 @@ class Model:
                     w |= f["fill"]
                     n, t = self.decode(w)
                     if n == f["len"] and normtext(t) == want:
-                        out.setdefault((n, w), rank)
+                        out.setdefault((n, w), (rank, PREFER.get((f["len"], f["match"]), 0)))
+        # at equal length: the "a = a op b" reading, then the family JieLi prefers (prefer.tsv)
         return sorted(out, key=lambda k: (k[0], out[k], k[1]))
 
     def length(self, a):
@@ -96,6 +98,23 @@ def aliases(text):
     if m and not m[4].startswith("["):
         return [f"{m[1]}{m[2]} = {m[2]} {m[3]} {m[4]}{m[5] or ''}", text]
     return [text]
+
+
+def preferences(path=os.path.join(os.path.dirname(os.path.abspath(__file__)), "prefer.tsv")):
+    """(len, match) -> rank among the families of one shape and length, as JieLi's
+    assembler prefers them (prefer.py measured it)."""
+    out = {}
+    if os.path.exists(path):
+        for line in open(path):
+            if line.startswith("#"):
+                continue
+            _, n, order, _ = line.rstrip("\n").split("\t")
+            for r, x in enumerate(order.split()):
+                out[(int(n), int(x, 16))] = r
+    return out
+
+
+PREFER = preferences()
 
 
 def op_bits(o):
@@ -158,6 +177,8 @@ def inverse(spec, v, n):
             return []
         return [k for k in range(1 << len(ws)) if off + sum(d for j, (_, d) in enumerate(ws) if k >> j & 1) == v]
     if spec[0] == "tab":
+        if (1 << 31) <= v < (1 << 32) and all(k not in ("list", "mode") for k, _ in spec[2].values()):
+            v -= 1 << 32                                  # a number: 0xffffffff is -1
         return sorted(int(k) for k, (_, x) in spec[2].items() if x == v)
     _, name, bits, scale, off = spec
     if name in ("mimm", "mimml", "nmimm"):
@@ -170,9 +191,11 @@ def inverse(spec, v, n):
             return []
         x = (x // scale) & 0xffffffff
         return _MIMM.get(x ^ 0xffffffff if name == "nmimm" else x, [])
+    if name in ("bit", "nbit") and -(1 << 32) <= v < 0:
+        v += 1 << 32                                      # 32-bit values: -1 is 0xffffffff
+    if name == "s" and (1 << 31) <= v < (1 << 32):
+        v -= 1 << 32                                      # and 0xffffffff is -1
     x = v - off
-    if name in ("bit", "nbit") and -(1 << 32) <= x < 0:
-        x += 1 << 32                                      # 32-bit values: -1 is 0xffffffff
     if x % scale:
         return []
     x //= scale

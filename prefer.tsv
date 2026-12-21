@@ -1,0 +1,66 @@
+# key	length	families (match) as JieLi's assembler prefers them	contradictions
+[--sp]={L}	4	e8d8 e8d9 e958	0
+[--sp]={L}(M)	4	e8dc e8dd e95c	0
+[rN++=§]=rN	4	1ecd8 1ecd8 1ecdc 1ecde	0
+[rN+§]&=§	4	ef80 efc0	0
+[rN+§]+=§	4	eb80 ebc0	0
+[rN+§]<<<=§	4	1e86c 1e86d	0
+[rN+§]<<=§	4	e86c e86d	0
+[rN+§]>>=§	4	2e86c 2e86d	0
+[rN+§]>>>=§	4	3e86c 3e86d	0
+d[rN++=§]=rP	4	1ec58 1ec58 1ec5c 1ec5e	0
+if((rN&§)!=§)goto§	4	200e850 200e850	0
+if((rN&§)==§)goto§	4	e850 e850	0
+if(rN!=§)goto§	6	ff01 ff21	0
+if(rN<=§)goto§	6	ff09 ff29	0
+if(rN<§)goto§	6	ff03 ff23	0
+if(rN==§)goto§	6	ff00 ff20	0
+if(rN>=§)goto§	6	ff02 ff22	0
+if(rN>§)goto§	6	ff08 ff28	0
+if(rN??rN)goto§	6	ff44 ff45 ff46 ff47 ff4e	0
+if(rN??§)goto§	6	ff04 ff24	0
+ifs(rN<=§)goto§	6	ff0d ff2d	0
+ifs(rN<§)goto§	6	ff0b ff2b	0
+ifs(rN>=§)goto§	6	ff0a ff2a	0
+ifs(rN>§)goto§	6	ff0c ff2c	0
+rN=[rN++=§]	4	ecd8 ecd8 ecdc ecde	0
+rN=h[++rN=§](M)	4	ed58 ed5c	0
+rN=h[rN++=§](M)	4	edd0 edd4	0
+rN=h[rN+§](M)	4	ed50 ed54	0
+rN=h[sp+§](M)	4	e9d8 e9d9	0
+rN=h[sp](M)	4	e9d8 e9d9	0
+rN=rN&§	4	e160 e170	0
+rN=rN&§#	4	f160 f170	0
+rN=rN+rN(M)	4	e438 e53f	0
+rN=rN+rN(M)#	4	f438 f53f	0
+rN=rN+§	4	e100 e0e0	0
+rN=rN+§#	4	f100 f0e0	0
+rN=rN-rN(M)	4	1e53f 8e438	0
+rN=rN-rN(M)#	4	1f53f 8f438	0
+rN=rN.X,rN.X+|+rN.X,rN.X(M)	4	e510 e520	0
+rN=rN.X,rN.X+|+rN.X,rN.X(M)#	4	f510 f520	0
+rN=rN.X,rN.X+|-rN.X,rN.X(M)	4	4e510 4e520	0
+rN=rN.X,rN.X+|-rN.X,rN.X(M)#	4	4f510 4f520	0
+rN=rN.X,rN.X-|+rN.X,rN.X(M)	4	8e510 8e520	0
+rN=rN.X,rN.X-|+rN.X,rN.X(M)#	4	8f510 8f520	0
+rN=rN.X,rN.X-|-rN.X,rN.X(M)	4	ce510 ce520	0
+rN=rN.X,rN.X-|-rN.X,rN.X(M)#	4	cf510 cf520	0
+rN=rN/rN(M)	4	e1f4 3e53f	0
+rN=rN/rN(M)#	4	f1f4 3f53f	0
+rN=rN><rN(M)	4	e41c 3e1cc	0
+rN=rN><rN(M)#	4	f41c 3f1cc	0
+rN=rN>>§(M)	4	e411 800e418	0
+rN=rN>>§(M)#	4	f411 800f418	0
+rN=§	2	14c0 2000	0
+rN=§	4	e040 e060	0
+rN=§	6	ffc0 ffc1 ffc2 ffc3 ffc4 ffc5 ffc6 ffc7 ffc8 ffc9 ffca ffcb ffcc ffcd ffce ffcf	0
+rN=§#	4	f040 f060	0
+rP+=rN.X,rN.X*|*rN.X,rN.X(M)	4	8e570 8e572	0
+rP+=rN.X,rN.X*|*rN.X,rN.X(M)#	4	8f570 8f572	0
+rP-=rN.X,rN.X*|*rN.X,rN.X(M)	4	ce570 ce572	0
+rP-=rN.X,rN.X*|*rN.X,rN.X(M)#	4	cf570 cf572	0
+rP=d[rN++=§]	4	ec58 ec58 ec5c ec5e	0
+rP=rN.X,rN.X*|*rN.X,rN.X(M)	4	e570 e572	0
+rP=rN.X,rN.X*|*rN.X,rN.X(M)#	4	f570 f572	0
+{L}=[sp++]	2	400 440	0
+{L}=[sp++]	4	e8d1 e8d4 e8d5 e950	0
