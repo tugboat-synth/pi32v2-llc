@@ -44,5 +44,11 @@ class PISub<string dec, string print> : Operand<i32> {
   let DecoderMethod = dec;
   let PrintMethod = print;
 }
-def LaneOp : PISub<"decodeLane", "printLane">;
-def ByteOp : PISub<"decodeByte", "printByte">;
+def LaneOp : PISub<"decodeLane", "printLane"> { let EncoderMethod = "encLane"; }
+def ByteOp : PISub<"decodeByte", "printByte"> { let EncoderMethod = "encByte"; }
+
+// A register pair: its field holds the low register number / 2.
+def PRop : RegisterOperand<PR> {
+  let DecoderMethod = "DecodePRRegisterClass";
+  let EncoderMethod = "encPR";
+}

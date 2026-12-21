@@ -107,18 +107,36 @@ python3 toolchain/pi32v2/llvm/check_llvm.py --all --random 1000000
   `PI32V2GenLength.inc`: the length of every first halfword). Encodings that overlap go into decoder
   layers tried in order, so the most specific family wins, as in JieLi's disassembler.
 - Hand-written: registers (`r0`..`r15`, pairs `r1_r0`..), the printer (lists, modes, lanes), the
-  disassembler driver, registration. No code generator yet.
+  disassembler driver, the assembler, registration. No code generator yet.
 - `check_llvm.py` puts words in a small ELF file under one label each, decodes it with our
-  `llvm-objdump --triple=pi32v2` and compares with `model.py`.
+  `llvm-objdump --triple=pi32v2` and compares with `model.py`. `--encode` checks the encoder: every
+  instruction decoded, encoded again, and decoded to the same text.
+
+The assembler (`llvm-mc -triple=pi32v2 -filetype=obj`):
+- pi32v2 assembly reads like C, so TableGen's matcher is not used. A line is cut into a shape and values,
+  as `parse()` in `infer.py` does; of the instructions with that shape (`PI32V2GenAsmTable.inc`) the
+  shortest whose fields hold the values is taken, as JieLi's assembler does. `r1 += 4` is also read as
+  `r1 = r1 + 4`, which wins at equal length.
+- Names that are not words of the syntax are symbols, also in parentheses: `r0 = (.L_MergedGlobals + 468)`.
+  A branch to a label starts short and grows until it reaches (relaxation). One to another section, or
+  `rN = symbol`, gets a relocation; JieLi's tools use three (numbers from their objects):
+  2 `LONG_JUMP_23M2` (4-byte `call` / `goto`), 5 `MOV_ABS32` (6-byte `rN = imm32`), 8 `ABS32` (data).
+  A pc-relative value counts from the end of the instruction.
+- `if (cond) {` opens a block of 1 to 4 instructions, `} else {` 0 to 3 more ("it block"; they do not
+  nest). The counts are bits 28-31 of the head: (then - 1) << 2 | else.
+- Comments start with `;`, as in JieLi's compiler output; one statement per line.
+- JieLi's assembler takes optional instructions as `-mfprev2 -mcordic -minstrev2`, not `-mattr`.
+
+Checks: `asm_check.py` (our Python encoder against JieLi's assembler on decoded texts),
+`llvm/asm_lines.py FILE` (our llvm-mc against JieLi's assembler line by line) and `llvm/cmp_obj.py`
+(two objects: sections byte for byte, relocations by the place they point to).
 
 Results:
 - LLVM's disassembler agrees with the model, and so with JieLi's, on every first halfword, on every second
   halfword of all 5,243 long first halfwords (344,670,784 words with the first halfwords and a million random 6-byte words): no difference.
 - Tugboat's own `felucca.elf`: every one of the 118,796 instructions JieLi's objdump decodes prints the same
   with ours. The rest are jump tables and string pools that JieLi's objdump labels as data.
-
-Next: the assembler (parser and encoder) and the ELF object writer, checked by reassembling the
-firmware byte for byte; then the code generator.
+- The encoder: 1,060,000 instructions (every 2-byte one and a million long ones) encode back to themselves.
 
 ## What JieLi's compiler knows (its own help and diagnostics)
 

@@ -60,15 +60,16 @@ def esc(s):
 
 class Gen:
     def __init__(self):
-        self.opdefs = {}      # key -> (name, td, c++)
+        self.opdefs = {}      # key -> (name, printer)
+        self.fixups = []      # (operand name, bits, instruction length, pc-relative)
 
-    def operand(self, kind, o, sep):
+    def operand(self, kind, o, sep, role=None, ilen=0):
         """TableGen operand type for one operand; plain registers use register classes."""
         n = len(bits_of(o))
         if kind == "reg:r" and o[0] == "x" and o[1] == "u" and o[3] == 1 and o[4] == 0 and n == 4:
             return "GPR"
         if kind == "pair" and o[0] == "x" and o[1] == "u" and o[3] == 2 and o[4] == 0 and n == 3:
-            return "PR"
+            return "PRop"
         if kind == "lane" and o[0] == "x" and o[1] == "u" and o[3] == 1 and o[4] == 0 and n == 5:
             return "LaneOp"
         if kind == "byte" and o[0] == "x" and o[1] == "u" and o[3] == 1 and o[4] == 0 and n == 6:
@@ -85,30 +86,120 @@ class Gen:
             key = ("lin", kind, n, o[1], tuple(d for _, d in o[2]), printer)
         else:
             key = ("x", kind, n, o[1], o[3], o[4], printer)
+        if role:                                  # symbols allowed: a fixup per bit layout
+            key = key + (role, tuple(bits_of(o)), ilen)
         if key not in self.opdefs:
             i = len(self.opdefs)
             name = f"Op{i}"
             self.opdefs[key] = (name, printer)
+            if role:
+                self.fixups.append((name, bits_of(o), ilen, role == "pcrel"))
         return self.opdefs[key][0]
+
+    def fixup_index(self, name):
+        return next(i for i, f in enumerate(self.fixups) if f[0] == name)
+
+    def inverse(self):
+        """C++: field value F from operand value V, per operand type (false: not encodable)."""
+        out = []
+        for key, (name, _) in self.opdefs.items():
+            body = []
+            if key[0] == "tab":
+                n, cases = key[2], key[3]
+                body.append("  switch (V) {")
+                done = set()
+                for k, v in cases:
+                    if v not in done:
+                        done.add(v)
+                        body.append(f"  case {v}LL: F = {k}; return true;")
+                body.append("  default: return false;\n  }")
+            elif key[0] == "lin":
+                n, off, ws = key[2], key[3], key[4]
+                body.append(f"  static const int64_t W[] = {{{', '.join(f'{d}LL' for d in ws)}}};")
+                body.append(f"  for (uint64_t K = 0; K < (1ULL << {n}); ++K) {{")
+                body.append(f"    int64_t X = {off}LL;")
+                body.append(f"    for (unsigned J = 0; J < {n}; ++J) if (K >> J & 1) X += W[J];")
+                body.append("    if (X == V) { F = K; return true; }\n  }\n  return false;")
+            else:
+                n, xf, scale, off = key[2], key[3], key[4], key[5]
+                body.append(f"  int64_t X = V - ({off}LL);")
+                if xf in ("bit", "nbit", "mimm", "mimml", "nmimm"):   # 32-bit values: -1 is 0xffffffff
+                    body.append("  if (X < 0 && X >= -(1LL << 32)) X += 1LL << 32;")
+                body.append(f"  if (X % {scale}) return false;")
+                body.append(f"  X /= {scale};")
+                body.append({
+                    "u": (f"  if (X < 0 && X >= -(1LL << {n}) && {n} == 32) X += 1LL << {n};   // -1 is 0xffffffff\n" if n == 32 else "")
+                         + f"  if (X < 0 || X >= (1LL << {n})) return false;\n  F = X; return true;",
+                    "s": f"  if (X < -(1LL << {n - 1}) || X >= (1LL << {n - 1})) return false;\n"
+                         f"  F = uint64_t(X) & ((1ULL << {n}) - 1); return true;",
+                    "z": f"  if (X == (1LL << {n})) {{ F = 0; return true; }}\n"
+                         f"  if (X < 1 || X >= (1LL << {n})) return false;\n  F = X; return true;",
+                    "p1": f"  X -= 1;\n  if (X < 0 || X >= (1LL << {n})) return false;\n  F = X; return true;",
+                    "p2": f"  X -= 2;\n  if (X < 0 || X >= (1LL << {n})) return false;\n  F = X; return true;",
+                    "bit": f"  if (X <= 0 || (X & (X - 1))) return false;\n  F = Log2_64(X);\n  return F < (1ULL << {n});",
+                    "nbit": f"  X ^= 0xffffffffLL;\n  if (X <= 0 || (X & (X - 1))) return false;\n"
+                            f"  F = Log2_64(X);\n  return F < (1ULL << {n});",
+                    "mimm": "  return invModImm(uint32_t(X), F);",
+                    "mimml": "  return invModImm(uint32_t(X), F);",
+                    "nmimm": "  return invModImm(uint32_t(X) ^ 0xffffffffu, F);",
+                }[xf])
+            out.append(f"[[maybe_unused]] static bool inv{name}(int64_t V, uint64_t &F) {{\n" + "\n".join(body) + "\n}\n")
+        return "\n".join(out)
+
+    def encoders(self):
+        """C++ member functions of the code emitter, one per operand type."""
+        out = []
+        for key, (name, _) in self.opdefs.items():
+            kind = key[1]
+            val = {"reg:r": "int64_t V = Ctx.getRegisterInfo()->getEncodingValue(MO.getReg());",
+                   "pair": "int64_t V = Ctx.getRegisterInfo()->getEncodingValue(MO.getReg());",
+                   "lane": "int64_t V = Ctx.getRegisterInfo()->getEncodingValue(MO.getReg()) * 2 + MI.getOperand(OpNo + 1).getImm();",
+                   "byte": "int64_t V = Ctx.getRegisterInfo()->getEncodingValue(MO.getReg()) * 4 + MI.getOperand(OpNo + 1).getImm();",
+                   }.get(kind, "int64_t V = MO.getImm();")
+            fix = ""
+            if any(f[0] == name for f in self.fixups):
+                k = self.fixup_index(name)
+                pc = "true" if self.fixups[k][3] else "false"
+                fix = (f"  if (MO.isExpr()) {{\n"
+                       f"    Fixups.push_back(MCFixup::create(0, MO.getExpr(), MCFixupKind(FirstTargetFixupKind + {k}), {pc}));\n"
+                       f"    return 0;\n  }}\n")
+            out.append(f"uint64_t enc{name}(const MCInst &MI, unsigned OpNo, SmallVectorImpl<MCFixup> &Fixups,\n"
+                       f"                  const MCSubtargetInfo &STI) const {{\n"
+                       f"  const MCOperand &MO = MI.getOperand(OpNo);\n{fix}  {val}\n"
+                       f"  uint64_t F = 0;\n  if (!inv{name}(V, F))\n"
+                       f"    Ctx.reportError(SMLoc(), \"pi32v2: value \" + Twine(V) + \" does not fit {name}\");\n"
+                       f"  return F;\n}}\n")
+        return "\n".join(out)
+
+    def fixup_table(self):
+        out = ["struct PIFixup { const char *Name; uint8_t Len; bool PCRel; bool (*Inv)(int64_t, uint64_t &);",
+               "                 uint8_t NBits; uint8_t Bits[48]; };",
+               f"static constexpr unsigned NumPIFixups = {len(self.fixups)};",
+               "[[maybe_unused]] static const PIFixup PIFixups[] = {"]
+        for i, (name, bits, ilen, pc) in enumerate(self.fixups):
+            out.append(f'  {{"fixup_pi32v2_{i}", {ilen}, {"true" if pc else "false"}, inv{name}, {len(bits)}, '
+                       f'{{{", ".join(map(str, bits))}}}}},')
+        out.append("};")
+        return "\n".join(out)
 
     def cpp(self):
         out = []
         for key, (name, _) in self.opdefs.items():
             body = []
             if key[0] == "tab":
-                _, kind, n, cases, _ = key
+                _, kind, n, cases = key[:4]
                 body.append("  switch (F) {")
                 for k, v in cases:
                     body.append(f"  case {k}: V = {v}LL; break;")
                 body.append("  default: GapHit = true; return MCDisassembler::Fail;   // not an instruction")
                 body.append("  }")
             elif key[0] == "lin":
-                _, kind, n, off, ws, _ = key
+                _, kind, n, off, ws = key[:5]
                 body.append(f"  V = {off}LL;")
                 for j, d in enumerate(ws):
                     body.append(f"  if (F >> {j} & 1) V += {d}LL;")
             else:
-                _, kind, n, xf, scale, off, _ = key
+                _, kind, n, xf, scale, off = key[:6]
                 expr = {
                     "u": "(int64_t)F",
                     "s": f"(int64_t)SignExtend64(F, {n})",
@@ -136,7 +227,7 @@ class Gen:
         return "\n".join(out)
 
     def whole(self, i, plan):
-        dec = {"GPR": "DecodeGPRRegisterClass", "PR": "DecodePRRegisterClass", "LaneOp": "decodeLane",
+        dec = {"GPR": "DecodeGPRRegisterClass", "PRop": "DecodePRRegisterClass", "LaneOp": "decodeLane",
                "ByteOp": "decodeByte"}
         lines = [f"static DecodeStatus decodeInst{i}(MCInst &MI, uint64_t W, uint64_t A, const MCDisassembler *D) {{"]
         for t, bits in plan:
@@ -149,15 +240,76 @@ class Gen:
         out = []
         for key, (name, printer) in self.opdefs.items():
             kind = key[1]
+            enc = f'let EncoderMethod = "enc{name}";'
             if kind == "reg:r":
-                out.append(f'def {name} : RegisterOperand<GPR> {{ let DecoderMethod = "decode{name}"; }}')
+                out.append(f'def {name} : RegisterOperand<GPR> {{ let DecoderMethod = "decode{name}"; {enc} }}')
             elif kind == "pair":
-                out.append(f'def {name} : RegisterOperand<PR> {{ let DecoderMethod = "decode{name}"; }}')
+                out.append(f'def {name} : RegisterOperand<PR> {{ let DecoderMethod = "decode{name}"; {enc} }}')
             elif kind in ("lane", "byte"):
-                out.append(f'def {name} : PISub<"decode{name}", "{printer}">;')
+                out.append(f'def {name} : PISub<"decode{name}", "{printer}"> {{ {enc} }}')
             else:
-                out.append(f'def {name} : PIImm<"decode{name}", "{printer}">;')
+                out.append(f'def {name} : PIImm<"decode{name}", "{printer}"> {{ {enc} }}')
         return "\n".join(out)
+
+
+def asm_key(shape):
+    """The assembler's lookup key: the shape without spaces, every number one placeholder (\\x01)."""
+    return re.sub(r"\s+", "", shape.replace("§d", "§").replace("(M, )", "(M)")).replace("§", "\x01")
+
+
+def c_str(s):
+    return '"' + "".join(c if 32 <= ord(c) < 127 and c not in '"\\?' else f"\\x{ord(c):02x}\"\"" for c in s) + '"'
+
+
+def asm_table(asm):
+    """C++: what the assembler needs per instruction, sorted by key, then length, then match.
+    Act kinds: 0 a constant the value must equal; 1 GPR; 2 pair; 3 lane; 4 byte;
+    5 immediate; 6 the same value as parsed value Ref."""
+    asm = sorted(asm, key=lambda a: (a[0].encode(), a[1], a[2]))
+    acts_out, ents = [], []
+    for key, n, match, opc, acts, it in asm:
+        first = len(acts_out)
+        for a in acts:
+            if a[0] == "C":
+                acts_out.append(f"{{0, {a[1]}LL, nullptr, -1, 0}}")
+            elif a[0] == "D":
+                acts_out.append(f"{{6, 0, nullptr, -1, {a[1]}}}")
+            else:
+                _, t, kind, fix = a
+                k = {"reg:r": 1, "pair": 2, "lane": 3, "byte": 4}.get(kind, 5)
+                inv = "nullptr" if t in ("GPR", "PRop", "LaneOp", "ByteOp") else f"inv{t}"
+                acts_out.append(f"{{{k}, 0, {inv}, {fix}, 0}}")
+        ents.append(f"  {{{c_str(key)}, PI32V2::{opc}, {n}, {'true' if it else 'false'}, {first}, {len(acts)}}},")
+    return ("struct PIAct { uint8_t K; int64_t Const; bool (*Inv)(int64_t, uint64_t &); int8_t Fix; int16_t Ref; };\n"
+            ""
+            "[[maybe_unused]] static const PIAct PIActs[] = {\n  " + ",\n  ".join(acts_out) + "\n};\n"
+            f"[[maybe_unused]] static constexpr unsigned NumPIEntries = {len(ents)};\n"
+            "[[maybe_unused]] static const PIEntry PIEntries[] = {\n" + "\n".join(ents) + "\n};\n")
+
+
+def shared_encoder(items):
+    """C++: the operands TableGen skipped (their bits feed an earlier operand too) are
+    written here; a bit two operands share must get the same value from both."""
+    enc = {"GPR": "reg(MI, {i})", "PRop": "encPR(MI, {i}, Fixups, STI)",
+           "LaneOp": "encLane(MI, {i}, Fixups, STI)", "ByteOp": "encByte(MI, {i}, Fixups, STI)"}
+    out = ["void encodeShared(const MCInst &MI, uint64_t &Bits, SmallVectorImpl<MCFixup> &Fixups,",
+           "                  const MCSubtargetInfo &STI) const {",
+           "  uint64_t F, Own;",
+           "  switch (MI.getOpcode()) {",
+           "  default: return;"]
+    for name, skipped in items:
+        out.append(f"  case PI32V2::{name}:")
+        for idx, t, bits, shared in skipped:
+            call = enc.get(t, f"enc{t}(MI, {idx}, Fixups, STI)").format(i=idx)
+            own = sum(1 << b for b in shared)
+            out.append(f"    F = {call};")
+            out.append(f"    Own = 0x{own:x}ULL;")
+            for j, b in enumerate(bits):
+                out.append(f"    if (Own >> {b} & 1 ? (Bits >> {b} & 1) != (F >> {j} & 1) : false) mismatch(MI);"
+                           f" Bits |= (F >> {j} & 1) << {b};")
+        out.append("    return;")
+    out += ["  }", "}"]
+    return "\n".join(out) + "\n"
 
 
 def layers(fams):
@@ -202,7 +354,9 @@ def main():
     fams = load(src)
     g = Gen()
     layer = layers(fams)
-    defs, whole = [], []
+    from model import fills
+    fill = fills(fams)
+    defs, whole, sharedenc, asm = [], [], [], []
     for i, f in enumerate(fams):
         nbits = 8 * f["len"]
         decls, lets, ins = [], [], []
@@ -215,23 +369,32 @@ def main():
 
         seen = {}
         plan, used, shared = [], set(), [False]
+        skipped, mi = [], [0]                     # operands TableGen cannot place: (MI index, type, bits)
+        acts, seen_at = [], {}                    # how the assembler builds operands, per parsed value
 
-        def operand(kind, o, sep=","):
+        def operand(kind, o, sep=",", role=None):
             nonlocal opn
             if o[0] == "const":
+                acts.append(("C", o[1]))
                 return esc(literal(kind, o[1])) if kind != "mode" else None
             key = json.dumps([kind, o])
             if key in seen:                       # the same field printed twice: one operand
+                acts.append(("D", seen_at[key]))
                 return seen[key]
+            seen_at[key] = len(acts)
             name = f"op{opn}"
             seen[key] = "${" + name + "}"
             opn += 1
-            t = g.operand(kind, o, sep)
+            t = g.operand(kind, o, sep, role, f["len"])
+            acts.append(("N", t, kind, g.fixup_index(t) if role else -1))
             ins.append(f"{t}:${name}")
             plan.append((t, bits_of(o)))
             decls.append(f"bits<{len(bits_of(o))}> {name};")
+            idx = mi[0]
+            mi[0] += 2 if kind in ("lane", "byte") else 1
             if used & set(bits_of(o)):            # these bits already feed another operand
                 shared[0] = True
+                skipped.append((idx, t, bits_of(o), sorted(used & set(bits_of(o)))))
             else:
                 for j, b in enumerate(bits_of(o)):
                     lets.append(f"let Inst{{{b}}} = {name}{{{j}}};")
@@ -245,13 +408,20 @@ def main():
                 continue
             text.append(esc(shape[pos:m.start()]))
             kind, o = next(it)
-            text.append(operand(kind, o))
+            before = shape[:m.start()]
+            role = None
+            if m[0] == "§" and re.search(r"\b(goto|call)\s*$", before):
+                role = "pcrel"                    # a branch target: label + fixup
+            elif m[0] == "§" and o[0] == "x" and o[1] in ("u", "s") and len(o[2]) == 32:
+                role = "abs32"                    # a 32-bit immediate: symbol + fixup
+            text.append(operand(kind, o, role=role))
             pos = m.end()
         rest = shape[pos:]
         if mode_m:
             k, o = mode_ops[0]
             mstart = mode_m.start() - pos
             if o[0] == "const":
+                acts.append(("C", o[1]))
                 from infer import MODES
                 sep = mode_m[1] or ","
                 lit = "(" + sep.join(x for j, x in enumerate(MODES) if o[1] >> j & 1) + ")"
@@ -266,6 +436,9 @@ def main():
         if shared[0]:                             # one field, two operands: decode the whole instruction
             fixed.append(f'let DecoderMethod = "decodeInst{i}";')
             whole.append(g.whole(i, plan))
+            sharedenc.append((f"P{f['len']}_{i}", skipped))
+        asm.append((asm_key(f["shape"]), f["len"], f["match"], f"P{f['len']}_{i}", acts,
+                    f["shape"].rstrip().endswith("{")))
         defs.append(
             f"// {f['shape']}\n"
             f"def P{f["len"]}_{i} : PIInst{f["len"]}<\"L{layer[i]}\", (outs), (ins {', '.join(ins)}), \"{''.join(text)}\"> {{\n  "
@@ -276,6 +449,19 @@ def main():
         out.write("// Generated by toolchain/pi32v2/llvm/gen_td.py from isa.tsv. Do not edit.\n\n")
         out.write(g.td_operands() + "\n\n")
         out.write("\n".join(defs))
+    hdr = "// Generated by toolchain/pi32v2/llvm/gen_td.py from isa.tsv. Do not edit.\n\n"
+    with open(os.path.join(dst, "MCTargetDesc", "PI32V2GenInverse.inc"), "w") as out:
+        out.write(hdr + g.inverse() + "\n" + g.fixup_table() + "\n")
+    with open(os.path.join(dst, "MCTargetDesc", "PI32V2GenEncoders.inc"), "w") as out:
+        out.write(hdr + g.encoders() + "\n" + shared_encoder(sharedenc))
+        out.write("\n// Don't-care bits set so the word is not taken for a more specific instruction.\n"
+                  "static uint64_t fillBits(unsigned Opc) {\n  switch (Opc) {\n")
+        for i, f in enumerate(fams):
+            if fill[i]:
+                out.write(f"  case PI32V2::P{f['len']}_{i}: return 0x{fill[i]:x}ULL;\n")
+        out.write("  default: return 0;\n  }\n}\n")
+    with open(os.path.join(dst, "MCTargetDesc", "PI32V2GenAsmTable.inc"), "w") as out:
+        out.write(hdr + asm_table(asm))
     with open(os.path.join(dst, "PI32V2GenOperands.inc"), "w") as out:
         out.write("// Generated by toolchain/pi32v2/llvm/gen_td.py from isa.tsv. Do not edit.\n\n")
         out.write(g.cpp())
@@ -292,7 +478,8 @@ def main():
             tabs = [f"DecoderTableL{k}{8 * n}" for k in range(nl) if (n, k) in present]
             out.write(f"static const uint8_t *const Tables{n}[] = {{{', '.join(tabs)}}};\n")
     nops = len(g.opdefs)
-    print(f"gen_td: {len(fams)} instructions, {nops} operand types, {nl} decoder layers -> {dst}")
+    print(f"gen_td: {len(fams)} instructions, {nops} operand types, {len(g.fixups)} fixup kinds, "
+          f"{nl} decoder layers -> {dst}")
 
 
 if __name__ == "__main__":

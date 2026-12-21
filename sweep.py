@@ -84,3 +84,69 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def assemble(lines, mattr=None):
+    """Assemble each line with JieLi's assembler -> [bytes or None (rejected)], in order.
+    Each line goes under its own label. Lines the assembler rejects are dropped and the
+    rest assembled again; an error that names no line splits the batch in two."""
+    mattr = MATTR if mattr is None else mattr
+    out = [None] * len(lines)
+    parts = [list(range(k, min(k + CHUNK, len(lines)))) for k in range(0, len(lines), CHUNK)]
+    with tempfile.TemporaryDirectory() as d:
+        while parts:
+            names = []
+            for k, part in enumerate(parts):
+                src = [".text"]
+                for i in part:
+                    src.append(f"t{i:08x}:")
+                    src.append(lines[i])
+                src.append(f"t{0xffffffff:08x}:")
+                src.append("nop")
+                n = f"a{k}"
+                open(os.path.join(d, n + ".s"), "w").write("\n".join(src) + "\n")
+                names.append((n, part))
+            # the assembler takes features as -m options (-Xclang -target-feature is ignored for .s)
+            feats = "".join(f"-m{x[1:]} " for x in mattr.split(",") if x.startswith("+") and x != "+full-rep")
+            dopts = f"-mattr={mattr} " if mattr else ""
+            script = " ; ".join(
+                f"rm -f {n}.o ; timeout 60 /opt/jieli/common/bin/clang -target pi32v2 {feats}-c {n}.s -o {n}.o 2> {n}.err "
+                f"|| echo 'error: failed or hung (an unclosed block hangs it)' >> {n}.err ; "
+                f"/opt/jieli/common/bin/objdump -d -print-imm-hex {dopts}{n}.o > {n}.txt 2>/dev/null" for n, _ in names)
+            subprocess.run(["docker", "run", "--rm", "--platform", "linux/amd64", "-v", f"{d}:/w",
+                            "-v", f"{TC}:/opt/jieli:ro", "-w", "/w", "debian:bookworm-slim", "sh", "-c", script],
+                           capture_output=True, text=True)
+            nxt = []
+            for n, part in names:
+                bad, unplaced = set(), False
+                for line in open(os.path.join(d, n + ".err")):
+                    m = re.match(rf"{n}\.s:(\d+):\d+: error", line)
+                    if m:
+                        ln = int(m[1])                 # line 1 is .text, then label / line pairs
+                        if ln >= 3 and ln % 2 == 1 and (ln - 3) // 2 < len(part):
+                            bad.add((ln - 3) // 2)
+                        else:
+                            unplaced = True
+                    elif "error" in line:
+                        unplaced = True
+                if bad:
+                    nxt.append([i for j, i in enumerate(part) if j not in bad])
+                    continue
+                if unplaced:
+                    if len(part) > 1:
+                        nxt += [part[:len(part) // 2], part[len(part) // 2:]]
+                    continue
+                cur, buf = None, {}
+                for line in open(os.path.join(d, n + ".txt")):
+                    m = SYM.match(line.rstrip("\n"))
+                    if m:
+                        cur = int(m[1][1:], 16)
+                        buf[cur] = b""
+                        continue
+                    m = LINE.match(line.rstrip("\n"))
+                    if m and cur is not None:
+                        buf[cur] += bytes(int(x, 16) for x in m[2].split())
+                for i in part:
+                    out[i] = buf.get(i)
+            parts = [p for p in nxt if p]
+    return out

@@ -7,9 +7,15 @@ compared with model.py (which agrees with JieLi's disassembler on every swept
 word). No Docker needed.
 
     python3 toolchain/pi32v2/llvm/check_llvm.py [--objdump PATH] [--random N] [--all]
+    python3 toolchain/pi32v2/llvm/check_llvm.py --encode [N]
 
 Always: every first halfword (zero tail). --all: also every second halfword of
 every 4- and 6-byte first halfword (5,243 x 65,536 = 343 million words, ~15 min).
+
+--encode checks the encoder instead: llvm-mc decodes each instruction word and
+encodes it again; the new bytes must be the same instruction (the same text by
+model.py; bits the instruction ignores may differ). Words: every instruction
+first halfword, and N random long instructions (default 1 million).
 """
 import os, random, re, struct, subprocess, sys, tempfile
 from multiprocessing import Pool
@@ -79,6 +85,61 @@ def llvm_decode(words, objdump=OBJDUMP):
 
 
 MODEL = None
+LLVM_MC = os.path.expanduser("~/src/llvm-build-pi32v2/bin/llvm-mc")
+ENC = re.compile(r"//\s*encoding: \[([^\]]*)\]")
+
+
+def reencode(words):
+    """[(len, word) or None] for WORDS (valid instructions): llvm-mc's decode then encode."""
+    data = b"".join(struct.pack("<Q", w)[:n] for n, w in words)
+    res = subprocess.run([LLVM_MC, "--disassemble", "--show-encoding", "-triple=pi32v2"],
+                         input=" ".join(f"0x{b:02x}" for b in data), capture_output=True, text=True)
+    out = []
+    for line in res.stdout.splitlines():
+        m = ENC.search(line)
+        if m:
+            bs = bytes(int(x, 16) for x in m[1].split(","))
+            out.append((len(bs), int.from_bytes(bs, "little")))
+    if len(out) != len(words):
+        raise SystemExit(f"check_llvm: {len(words)} words in, {len(out)} encodings out\n{res.stderr[:2000]}")
+    return out
+
+
+def check_encode(words):
+    bad = []
+    for (n, w), (k, x) in zip(words, reencode(words)):
+        exp = MODEL.decode(w)
+        got = MODEL.decode(x) if k == n else (k, "?")
+        if got != exp and "??" not in exp[1]:   # ??: a condition with no name; the text cannot say which
+            bad.append((w, exp, got, x))
+    return len(words), bad
+
+
+def main_encode(args, isa):
+    model = Model(isa)
+    n = int(args[args.index("--encode") + 1]) if len(args) > args.index("--encode") + 1 else 1000000
+    words = []
+    for a in range(0x10000):
+        k = model.decode(a)[0]
+        if k:
+            words.append((k, a))
+    rnd = random.Random(0xe1c)
+    longs = [a for a in range(0x10000) if model.length(a) in (4, 6)]
+    while len(words) < 60000 + n:
+        w = rnd.choice(longs) | rnd.getrandbits(32) << 16
+        k = model.decode(w)[0]
+        if k:
+            words.append((k, w & ((1 << 8 * k) - 1)))
+    chunks = [words[i:i + 20000] for i in range(0, len(words), 20000)]
+    total, bad = 0, []
+    with Pool(initializer=init, initargs=(isa,)) as pool:
+        for k, b in pool.imap_unordered(check_encode, chunks):
+            total += k
+            bad += b
+    for w, exp, got, x in bad[:25]:
+        print(f"   {w:012x} {exp[1]!r}  ->  {x:012x} {got[1]!r}")
+    print(f"check_llvm --encode: {total - len(bad)} / {total} instructions encode back to themselves")
+    sys.exit(1 if bad else 0)
 
 
 def init(path):
@@ -104,6 +165,8 @@ def main():
     global OBJDUMP
     if "--objdump" in args:
         OBJDUMP = args[args.index("--objdump") + 1]
+    if "--encode" in args:
+        return main_encode(args, isa)
     model = Model(isa)
 
     def gen():

@@ -14,7 +14,7 @@ import json, os, random, re, sys
 from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(__file__))
-from infer import render, op_value, op_kind, parse, norm
+from infer import render, op_value, op_kind, parse, norm, XFORMS, mimm
 
 
 class Model:
@@ -42,6 +42,32 @@ class Model:
         for fs in self.byprefix.values():
             fs.sort(key=lambda f: -f["spec"])
 
+    def by_shape(self):
+        if not hasattr(self, "_shapes"):
+            self._shapes = defaultdict(list)
+            for f in self.fams:
+                self._shapes[f["shape"].replace("§d", "§")].append(f)
+        return self._shapes
+
+    def encode(self, text):
+        """Every encoding of TEXT the table allows, as JieLi's assembler ranks them: [(len, word)].
+        An encoding counts if it decodes back to TEXT or to an alias of it: JieLi reads
+        "a op= b" also as "a = a op b", and on equal length takes that form."""
+        out = {}
+        for rank, alt in enumerate(aliases(text)):
+            shape, ops = parse(alt)
+            want = normtext(alt)
+            for f in self.by_shape().get(shape.replace("§d", "§"), []):
+                if "fill" not in f:
+                    for g, x in zip(self.fams, fills(self.fams)):
+                        g["fill"] = x
+                for w in encode_family(f, ops):
+                    w |= f["fill"]
+                    n, t = self.decode(w)
+                    if n == f["len"] and normtext(t) == want:
+                        out.setdefault((n, w), rank)
+        return sorted(out, key=lambda k: (k[0], out[k], k[1]))
+
     def length(self, a):
         fs = self.byprefix.get(a)
         return fs[0]["len"] if fs else 0
@@ -59,6 +85,144 @@ class Model:
                     return 0, "?"
                 return f["len"], render(f["shape"], ops)
         return 0, "?"
+
+
+COMPOUND = re.compile(r"^(\s*)(r\d+(?:\.[lh])?|r\d+_r\d+) (\+|-|\*|&|\||\^|<<|>>|>>>)= (.+?)(\s*#)?$")
+
+
+def aliases(text):
+    """TEXT and the forms JieLi's assembler treats as the same instruction, preferred first."""
+    m = COMPOUND.match(text)
+    if m and not m[4].startswith("["):
+        return [f"{m[1]}{m[2]} = {m[2]} {m[3]} {m[4]}{m[5] or ''}", text]
+    return [text]
+
+
+def op_bits(o):
+    if o[0] == "const":
+        return []
+    if o[0] == "lin":
+        return [b for b, _ in o[2]]
+    return o[1] if o[0] == "tab" else o[2]
+
+
+def fills(fams):
+    """For each family, the don't-care bits to set when encoding it (an int): with all
+    of them 0 a word may fall into a more specific family that shares its bits, as
+    'iff (rN != rN) {' does into 'if ((rN & rN) != 0) {'. The lowest bits that keep
+    the word out of every such family are set."""
+    out = []
+    for f in fams:
+        full = (1 << 8 * f["len"]) - 1
+        opb = sum(1 << b for o in f["ops"] for b in op_bits(o))
+        free = full & ~f["mask"] & ~opb
+        spec = bin(f["mask"]).count("1")
+        rivals = [g for g in fams if g is not f and g["len"] == f["len"]
+                  and bin(g["mask"]).count("1") > spec
+                  and not (f["match"] ^ g["match"]) & f["mask"] & g["mask"]
+                  and g["mask"] & free]
+        fill = 0
+        for _ in range(8):
+            changed = False
+            for g in rivals:
+                cand = g["mask"] & free
+                w = (f["match"] | fill) & cand
+                if w == g["match"] & cand:           # this fill alone does not keep the word out of g
+                    diff = [b for b in range(48) if cand >> b & 1 and not fill >> b & 1 and not g["match"] >> b & 1]
+                    if not diff:
+                        continue
+                    fill |= 1 << diff[0]
+                    changed = True
+            if not changed:
+                break
+        out.append(fill)
+    return out
+
+
+def normtext(t):
+    """Text as an assembler reads it: numbers by value, case of hex digits ignored."""
+    _, ops = parse(t)
+    shape = parse(t)[0].replace("§d", "§")
+    return shape, tuple(v for _, v in ops)
+
+
+_MIMM = None
+
+
+def inverse(spec, v, n):
+    """Field values (raw, n bits) that give value V under SPEC, smallest first."""
+    global _MIMM
+    if spec[0] == "lin":
+        off, ws = spec[1], spec[2]
+        if len(ws) > 20:
+            return []
+        return [k for k in range(1 << len(ws)) if off + sum(d for j, (_, d) in enumerate(ws) if k >> j & 1) == v]
+    if spec[0] == "tab":
+        return sorted(int(k) for k, (_, x) in spec[2].items() if x == v)
+    _, name, bits, scale, off = spec
+    if name in ("mimm", "mimml", "nmimm"):
+        if _MIMM is None:
+            _MIMM = defaultdict(list)
+            for f in range(4096):
+                _MIMM[mimm(f)].append(f)
+        x = (v - off)
+        if x % scale:
+            return []
+        x = (x // scale) & 0xffffffff
+        return _MIMM.get(x ^ 0xffffffff if name == "nmimm" else x, [])
+    x = v - off
+    if name in ("bit", "nbit") and -(1 << 32) <= x < 0:
+        x += 1 << 32                                      # 32-bit values: -1 is 0xffffffff
+    if x % scale:
+        return []
+    x //= scale
+    out = []
+    if name == "u":
+        out = [x + (1 << 32) if n == 32 and -(1 << 32) <= x < 0 else x]      # -1 is 0xffffffff
+    elif name == "s":
+        out = [x & ((1 << n) - 1)] if -(1 << (n - 1)) <= x < (1 << (n - 1)) else []
+    elif name == "z":
+        out = [0] if x == 1 << n else [x]
+    elif name == "p1":
+        out = [x - 1]
+    elif name == "p2":
+        out = [x - 2]
+    elif name == "bit":
+        out = [x.bit_length() - 1] if x > 0 and x & (x - 1) == 0 else []
+    elif name == "nbit":
+        y = x ^ 0xffffffff
+        out = [y.bit_length() - 1] if y > 0 and y & (y - 1) == 0 else []
+    return [f for f in out if 0 <= f < 1 << n and (XFORMS[name](f, n) * scale + off - v) % (1 << 32) == 0]
+
+
+def encode_family(f, ops):
+    """Words of family F whose operands are OPS (values from parse), or nothing."""
+    if len(ops) != len(f["ops"]):
+        return []
+    words = [f["match"]]
+    for (kind, v), spec in zip(ops, f["ops"]):
+        if spec[0] == "const":
+            if v != spec[1]:
+                return []
+            continue
+        bits = spec[1] if spec[0] == "tab" else ([b for b, _ in spec[2]] if spec[0] == "lin" else spec[2])
+        fields = inverse(spec, v, len(bits))
+        if not fields:
+            return []
+        nxt = []
+        for w in words:
+            for fv in fields[:4]:
+                w2, ok = w, True
+                for j, b in enumerate(bits):
+                    bit = fv >> j & 1
+                    if f["mask"] >> b & 1 and (f["match"] >> b & 1) != bit:
+                        ok = False
+                        break
+                    w2 = w2 & ~(1 << b) | bit << b
+                if ok:
+                    nxt.append(w2)
+        words = nxt
+    return words
 
 
 def compare(model, items, show=12):

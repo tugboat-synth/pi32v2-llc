@@ -28,7 +28,8 @@ public:
       : MCAsmInfoELF(Options) {
     CodePointerSize = 4;
     CalleeSaveStackSlotSize = 4;
-    CommentString = "//";          // '#' marks the paired slot in pi32v2 syntax
+    CommentString = ";";           // as JieLi's compiler writes them; '#' marks a paired slot
+    SeparatorString = "\n";        // ';' starts a comment, so one statement per line
     SupportsDebugInformation = true;
   }
 };
@@ -75,4 +76,6 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializePI32V2TargetMC() {
   TargetRegistry::RegisterMCRegInfo(T, createPI32V2MCRegisterInfo);
   TargetRegistry::RegisterMCSubtargetInfo(T, createPI32V2MCSubtargetInfo);
   TargetRegistry::RegisterMCInstPrinter(T, createPI32V2MCInstPrinter);
+  TargetRegistry::RegisterMCCodeEmitter(T, createPI32V2MCCodeEmitter);
+  TargetRegistry::RegisterMCAsmBackend(T, createPI32V2AsmBackend);
 }
