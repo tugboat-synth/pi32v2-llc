@@ -1,7 +1,9 @@
+<p align="center"><img src="docs/banner.svg" alt="Tugboat compiler" width="640"></p>
+
 # pi32v2-llc
 
 An LLVM back end (`llc`, `llvm-mc`, `llvm-objdump`) for JieLi's pi32v2 CPU (AC791N, M-VAVE FM-1), with the
-ISA tables and checks it is built from. Split out of [Tugboat](https://github.com/MysteriousWolf/tugboat-fm1).
+ISA tables and checks it is built from. Split out of [Tugboat](https://github.com/tugboat-synth/tugboat-fm1).
 
 Tugboat builds with [jvitkauskas/pi32v2-llvm](https://github.com/jvitkauskas/pi32v2-llvm), which is further along
 (hardware-tested, Rust). This one is an independent cross-check of the instruction tables, the assembler and the ABI.
@@ -196,3 +198,7 @@ On the probes: 92 functions, ours 12.7% larger than JieLi's, 28 the same byte fo
   `revs16`, bit insert and extract, `brevadd` (bit-reversed add, for FFTs), `rot64`, `zcmp`, cache and sync
   (`flush`, `iflush`, `csync`, `pfetch`), `cli` / `sti`, `lockset` / `lockclr`, `trigger`, `swi`, `syscall0..6`.
   `idle` cannot be compiled by their clang at all ("cannot compile this builtin function yet").
+
+## Licence
+
+Apache 2.0 with LLVM exceptions, the same as LLVM: [LICENSE](LICENSE).
